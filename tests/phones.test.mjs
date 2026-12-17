@@ -9,7 +9,7 @@ import createPhones from '../server/phones.cjs'
 // with a single-attempt zxing scan (the strictest scanner in the stack).
 function decodeInvite(invite, origin) {
   const svg = Buffer.from(invite.image.split(',')[1], 'base64').toString()
-  const size = Number(svg.match(/viewBox="0 0 (\d+)"/)[1]) * 6
+  const size = Number(svg.match(/viewBox="0 0 (\d+)/)[1]) * 6
   const pixels = new Uint8ClampedArray(size * size).fill(255)
   for (const [, x, y] of svg.matchAll(/M(\d+) (\d+)h1/g)) {
     for (let i = 0; i < 6; i++) {
