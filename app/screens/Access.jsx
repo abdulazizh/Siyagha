@@ -1,5 +1,5 @@
 'use client'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ipc, fmtDateTime } from '../lib/api'
 import { PageHeader, LoadingState, ErrorState, EmptyState, Modal, StatusPill, Field, InlineError, Tabs, useAsync, useToast } from '../lib/ui'
 import Icon from '../lib/icons'
@@ -21,6 +21,31 @@ export default function Access({ actor, embedded }) {
   const toast = useToast()
   const overview = useAsync(() => ipc('access', 'overview'), [])
   const [tab, setTab] = useState('users')
+  const [pair,setPair]=useState(null)
+  const [phoneBusy,setPhoneBusy]=useState(false)
+  async function managePhone(user,action='invite'){
+    if(action==='revoke'&&!window.confirm('إلغاء ربط هاتف '+user.username+' وإبطال الرمز؟'))return
+    setPhoneBusy(true)
+    try {
+      const result=await ipc('access','phone',{action,userId:user.id})
+      if(action==='invite')setPair({...result,user})
+      else {setPair(null);toast.success('أُلغي ربط الهاتف');await overview.reload()}
+    } catch(e){toast.error(e.message)} finally{setPhoneBusy(false)}
+  }
+  useEffect(()=>{
+    if(!pair)return
+    let stopped=false
+    const timer=setInterval(async()=>{
+      if(Date.now()>=pair.expires){setPair(null);toast.error('انتهت مهلة الربط. أنشئ رمزًا جديدًا.');return}
+      try{
+        const status=await ipc('access','phone',{action:'status',userId:pair.user.id})
+        if(!stopped&&status?.linked>=pair.issued){
+          setPair(null);toast.success('تم ربط هاتف '+pair.username);overview.reload()
+        }
+      }catch{if(!stopped)setPair(null)}
+    },3000)
+    return ()=>{stopped=true;clearInterval(timer)}
+  },[pair])
 
   const users = overview.data?.users || []
   const roles = overview.data?.roles || []
@@ -54,8 +79,9 @@ export default function Access({ actor, embedded }) {
     setUserBusy(true)
     try {
       if (userModal.mode === 'create') {
-        await ipc('access', 'createUser', { username: userForm.username.trim().toLowerCase(), displayName: userForm.displayName.trim(), password: userForm.password, roleIds: userForm.roleIds })
+        const created=await ipc('access', 'createUser', { username: userForm.username.trim().toLowerCase(), displayName: userForm.displayName.trim(), password: userForm.password, roleIds: userForm.roleIds })
         toast.success('أُنشئ المستخدم')
+        if(userForm.roleIds.length===1&&roles.some(r=>r.code==='seller'&&userForm.roleIds.includes(r.id)))await managePhone(created)
       } else {
         await ipc('access', 'updateUser', {
           userId: userModal.user.id, displayName: userForm.displayName.trim(), active: Boolean(userForm.active),
@@ -172,7 +198,14 @@ export default function Access({ actor, embedded }) {
                           </div>
                         </td>
                         <td className="nowrap ltr">{fmtDateTime(user.createdAt)}</td>
-                        <td><button type="button" className="btn btn-secondary btn-sm" onClick={() => openEdit(user)}>تعديل</button></td>
+                        <td>
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => openEdit(user)}>تعديل</button>
+                          {user.active&&user.roles.length===1&&user.roles[0].code==='seller'&&<>
+                            <button type="button" className="btn btn-secondary btn-sm" disabled={phoneBusy} onClick={()=>managePhone(user)}>{user.phone?'ربط هاتف بديل':'ربط هاتف البائع'}</button>
+                            {user.phone&&<button type="button" className="btn btn-ghost btn-sm" disabled={phoneBusy} onClick={()=>managePhone(user,'revoke')}>إلغاء الربط</button>}
+                            <div className="cell-sub">{user.phone?'مرتبط · آخر نشاط '+fmtDateTime(new Date(user.phone.lastSeen).toISOString()):'لا يوجد هاتف مرتبط'}</div>
+                          </>}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -258,6 +291,16 @@ export default function Access({ actor, embedded }) {
         </div>
       ) : null}
 
+      <Modal open={Boolean(pair)} title="ربط هاتف البائع" size="md" onClose={()=>setPair(null)}>
+        {pair&&<div style={{textAlign:'center',lineHeight:1.9}}>
+          <strong>{pair.user.displayName} · <bdi>{pair.username}</bdi></strong>
+          <p>اتصل بشبكة المحل، وامسح الرمز بكاميرا الهاتف وافتحه في Chrome.</p>
+          <img src={pair.image} width="280" height="280" style={{maxWidth:'100%',height:'auto'}} alt="رمز ربط هاتف البائع"/>
+          <p>اضغط «ربط هذا الهاتف» ثم «تثبيت التطبيق».</p>
+          <p className="muted">لمرة واحدة خلال ١٠ دقائق. عند نجاح الربط يتوقف الهاتف السابق.</p>
+          <button type="button" className="btn btn-secondary" onClick={()=>managePhone(pair.user,'revoke')}>إلغاء الربط والرمز</button>
+        </div>}
+      </Modal>
       <Modal open={Boolean(userModal)} size="md"
         title={userModal?.mode === 'create' ? 'مستخدم جديد' : 'تعديل مستخدم'}
         subtitle={userModal?.mode === 'edit' ? `${userModal.user.displayName} (${userModal.user.username})` : 'أنشئ حساباً بدور محدد. يمكن للمستخدم تغيير كلمة مروره لاحقاً من قائمة حسابه.'}

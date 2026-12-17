@@ -29,13 +29,14 @@ function dpapi(bytes,operation){
     '$result=[Security.Cryptography.ProtectedData]::'+operation+
     '($data,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser); [Convert]::ToBase64String($result)',input),'base64')
 }
-async function createRuntime(rootDir){
+async function createRuntime(rootDir,phoneOrigin){
 const local=new AsyncLocalStorage()
 const sessions=new Map()
 let host=null,dirty=false,lastAutoLocalAt=Date.now()
 const backupState={running:false,lastError:null,lastAttemptAt:null}
 const security=path.join(rootDir,'security')
 fs.mkdirSync(security,{recursive:true})
+const phones=require('./phones.cjs')(security,phoneOrigin)
 async function protectSecret(text,file){
  const cipher=dpapi(Buffer.from(text),'Protect')
  if(!cipher.length)throw Error('Windows key protection failed')
@@ -349,9 +350,27 @@ channel('operations:list', {}, async ({ input, actor }) => host.app.operations.l
 channel('operations:get', {}, async ({ input, actor }) => host.app.operations.get(actor, input || {}))
 channel('operations:reverse', { mutates: true }, async ({ input, actor }) => host.app.operations.reverse(actor, input || {}))
 
-channel('access:overview', {}, async ({ actor }) => host.app.access.overview(actor))
+channel('access:overview', {}, async ({ actor }) => {
+ const data=await host.app.access.overview(actor)
+ for(const user of data.users)user.phone=phones.status(user.id)
+ return {...data,phoneOrigin:phones.origin}
+})
+channel('access:phone', {}, async ({actor,input})=>{
+ if(!actor.roleCodes.includes('owner')||!actor.permissions.includes('access.manage'))fail('FORBIDDEN','الربط للمالك فقط')
+ const id=String(input.userId||'')
+ if(input.action==='revoke'){phones.revoke(id);return true}
+ const user=await host.app.auth.loadActor(id)
+ if(!isSeller(user))fail('FORBIDDEN','اختر حساب بائع فعّالًا بصلاحيات البيع فقط')
+ if(input.action==='status')return phones.status(id)
+ if(input.action!=='invite')fail('INVALID_INPUT','إجراء غير معروف')
+ return phones.invite(id,user.username)
+})
 channel('access:create-user', { mutates: true }, async ({ input, actor }) => host.app.access.createUser(actor, input || {}))
-channel('access:update-user', { mutates: true }, async ({ input, actor }) => host.app.access.updateUser(actor, input || {}))
+channel('access:update-user', { mutates: true }, async ({ input, actor }) => {
+ const user=await host.app.access.updateUser(actor,input||{})
+ if(!user.active||!isSeller(await host.app.auth.loadActor(user.id)))phones.revoke(user.id)
+ return user
+})
 channel('access:save-role', { mutates: true }, async ({ input, actor }) => host.app.access.saveRole(actor, input || {}))
 
 channel('labels:templates', {}, async ({ actor }) => host.app.labels.listTemplates(actor))
@@ -660,9 +679,10 @@ const phoneChannels=new Set(['auth:session','auth:login','auth:logout','auth:loc
 function isSeller(actor){
  return actor?.roleCodes?.includes('seller')&&actor.roleCodes.length===1&&actor.permissions.every(p=>['inventory.view','sales.create','sales.viewOwn'].includes(p))
 }
-function issue(mobile=false){
+function issue(mobile=false,device=null){
  const id=randomBytes(32).toString('hex')
  sessions.set(id,{mobile,username:null,userId:null,locked:false,lastActivity:0,lockMinutes:10,unlockFailures:0,unlockBlockedUntil:0,tokens:new Map(),touched:Date.now()})
+ sessions.get(id).device=device
  return id
 }
 function expire(id){
@@ -680,13 +700,23 @@ function invoke(id,name,input={}){
     const def=Object.hasOwn(channels,name)?channels[name]:null
     if(!def||(state.mobile&&!phoneChannels.has(name)))fail('FORBIDDEN','الإجراء غير متاح')
     if(!input||typeof input!=='object'||Array.isArray(input))fail('INVALID_INPUT','طلب غير صالح')
+    const device=state.mobile?phones.lookup(state.device):null
+    if(state.mobile){
+      if(!device||!isSeller(await host.app.auth.loadActor(device.id))){
+        clearSession();fail('FORBIDDEN','أُلغي ربط هذا الهاتف. اطلب رمزًا جديدًا من المالك.')
+      }
+      if(name==='auth:login'&&String(input.username||'').trim().toLowerCase()!==device.username)
+        fail('FORBIDDEN','استخدم حساب البائع المرتبط بهذا الهاتف')
+      phones.seen(state.device)
+    }
     const actor=def.public?null:await requireActor()
-    if(state.mobile&&actor&&!isSeller(actor)){clearSession();fail('AUTH_REQUIRED','حساب البائع مطلوب')}
+    if(state.mobile&&actor&&(!isSeller(actor)||actor.id!==device.id)){clearSession();fail('AUTH_REQUIRED','حساب البائع مطلوب')}
     const data=await def.run({input,actor})
-    if(state.mobile&&data?.actor&&!isSeller(data.actor)){clearSession();fail('FORBIDDEN','استخدم حساب البائع')}
+    if(state.mobile&&data?.actor&&(!isSeller(data.actor)||data.actor.id!==device.id)){clearSession();fail('FORBIDDEN','استخدم حساب البائع')}
+    if(state.mobile&&name==='auth:session')data.pairedUsername=device.username
     if(state.mobile&&name==='auth:session'&&data?.setupRequired)fail('FORBIDDEN','أكمل إعداد المحل من الحاسوب')
     if((def.mutates||['auth:setup','auth:change-password','backup:set-external-dir','backup:clear-external-dir'].includes(name))&&data!=null)dirty=true
-    if(data?.restored)for(const key of [...sessions.keys()])expire(key)
+    if(data?.restored){phones.reset();for(const key of [...sessions.keys()])expire(key)}
     if(name==='auth:logout'){
       for(const entry of state.tokens.values())if(entry.kind==='backup')fs.rmSync(entry.value,{force:true})
       state.tokens.clear()
@@ -702,7 +732,7 @@ const timer=setInterval(()=>enqueue(async()=>{
  await backupTick()
 }),60000)
 timer.unref()
-return {invoke,issue,valid:id=>sessions.has(id),seedPrototype:()=>enqueue(async()=>{
+return {invoke,issue,phones,valid:(id,device)=>sessions.has(id)&&(!sessions.get(id).mobile||sessions.get(id).device===device),seedPrototype:()=>enqueue(async()=>{
  const result=await require('./seed-prototype.cjs').seed(host.db)
  if(!result.alreadyLoaded)dirty=true
  return result

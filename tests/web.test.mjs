@@ -7,11 +7,51 @@ import runtime from '../server/runtime.cjs'
 import web from '../server/http.cjs'
 import {Readable} from 'node:stream'
 import channels from '../app/lib/channels.json'
+import zx from '@zxing/library'
+import createPhones from '../server/phones.cjs'
+function decodeInvite(invite){
+ const svg=Buffer.from(invite.image.split(',')[1],'base64').toString()
+ const size=Number(svg.match(/viewBox="0 0 (\d+)/)[1])*6
+ const pixels=new Uint8ClampedArray(size*size).fill(255)
+ for(const [,x,y] of svg.matchAll(/M(\d+) (\d+)h1/g)){
+   for(let i=0;i<6;i++){
+     const pos=(Number(y)*6+i)*size+Number(x)*6
+     pixels.fill(0,pos,pos+6)
+   }
+ }
+ const source=new zx.RGBLuminanceSource(pixels,size,size)
+ const url=new zx.QRCodeReader().decode(new zx.BinaryBitmap(new zx.HybridBinarizer(source))).getText()
+ expect(url.startsWith('https://192.168.0.99:8443/pair#pair=')).toBe(true)
+ return url.split('#pair=')[1]
+}
 
-function client(rt,phone=false){
+it('independent seller phones, expired invitations and replacement',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sg-devices-'))
+ try{
+   let now=1000
+   const phones=createPhones(dir,'https://192.168.0.99:8443',()=>now)
+   const invite=id=>decodeInvite(phones.invite(id,id))
+   const expired=invite('first')
+   now+=600000
+   expect(phones.redeem(expired)).toBeUndefined()
+   const a=phones.redeem(invite('first'))
+   const b=phones.redeem(invite('second'))
+   const swap=invite('first')
+   expect(phones.lookup(a).id).toBe('first')
+   const replacement=phones.redeem(swap)
+   expect(phones.lookup(a)).toBeUndefined()
+   expect(phones.lookup(replacement).id).toBe('first')
+   expect(phones.lookup(b).id).toBe('second')
+   const saved=fs.readFileSync(path.join(dir,'seller-devices.json'),'utf8')
+   for(const secret of [a,b,swap,replacement])expect(saved).not.toContain(secret)
+   phones.reset()
+   expect(phones.lookup(b)).toBeUndefined()
+ }finally{fs.rmSync(dir,{recursive:true,force:true})}
+})
+function client(rt,phone=false,initialCookie=""){
  const origin=phone?'https://192.168.0.99:8443':'http://127.0.0.1:47831'
- const handle=web.handler(rt,{origin,mobile:phone,pin:phone?'one-time-code':undefined})
- let cookie=''
+ const handle=web.handler(rt,{origin,mobile:phone})
+ let cookie=initialCookie
  return async(name,input={},custom={})=>{
    const req=Readable.from([Buffer.from(JSON.stringify(input))])
    req.method='POST';req.url='/api/'+name
@@ -21,7 +61,7 @@ function client(rt,phone=false){
      status=n
      if(headers['Set-Cookie'])cookie=headers['Set-Cookie'].split(';')[0]
    },end(bytes){body=JSON.parse(bytes)}})
-   return {status,...body}
+   return {status,...body,cookie}
  }
 }
 it('maps browser commands to registered operations',()=>{
@@ -37,7 +77,7 @@ it('local web: isolated authentication, encrypted restart, seller lookup, sale, 
  const password='local-testing-example-448'
  const login={username:'owner',password}
  try{
-   rt=await runtime.createRuntime(dir)
+   rt=await runtime.createRuntime(dir,'https://192.168.0.99:8443')
    const local=client(rt), visitor=client(rt), seller=client(rt,true)
    async function ok(call,op,body,extra){
      const res=await call(op,body,extra)
@@ -50,7 +90,10 @@ it('local web: isolated authentication, encrypted restart, seller lookup, sale, 
    await ok(visitor,'auth:session')
    expect((await visitor('reports:dashboard')).error.code).toBe('AUTH_REQUIRED')
    await ok(local,'reports:dashboard')
-   await ok(local,'access:create-user',{username:'sale',displayName:'بائع',password,roleIds:['role_seller']})
+   const sellerAccount=await ok(local,'access:create-user',{username:'sale',displayName:'بائع',password,roleIds:['role_seller']})
+   const issue={action:'invite',userId:sellerAccount.id}
+   const old=decodeInvite(await ok(local,'access:phone',issue))
+   const pin=decodeInvite(await ok(local,'access:phone',issue))
    const supplier=await ok(local,'suppliers:save',{name:'مورد تجريبي'})
    const cat=(await ok(local,'settings:catalog')).categories[0].id
    const draft=await ok(local,'receiving:create',{supplierId:supplier.id,dealType:'GOLD'})
@@ -69,8 +112,11 @@ it('local web: isolated authentication, encrypted restart, seller lookup, sale, 
    expect(label.printHtml).toContain('<svg')
    expect(label.printed).toBe(false)
    expect((await seller('auth:session')).status).toBe(403)
-   await ok(seller,'auth:session',{}, {'x-pair':'one-time-code'})
-   expect((await seller('auth:session',{}, {cookie:'','x-pair':'one-time-code'})).status).toBe(403)
+   expect((await seller('auth:session',{}, {'x-pair':old})).status).toBe(403)
+   const paired=await seller('auth:session',{}, {'x-pair':pin})
+   expect(paired.data.pairedUsername).toBe('sale')
+   expect((await seller('auth:session',{}, {cookie:'','x-pair':pin})).status).toBe(403)
+   expect((await seller('auth:login',login)).error.code).toBe('FORBIDDEN')
    await ok(seller,'auth:login',{username:'sale',password})
    expect((await seller('reports:dashboard')).error.code).toBe('FORBIDDEN')
    expect((await seller('inventory:list')).error.code).toBe('FORBIDDEN')
@@ -96,6 +142,11 @@ it('local web: isolated authentication, encrypted restart, seller lookup, sale, 
    expect((await ok(again,'auth:session')).setupRequired).toBe(false)
    expect((await ok(again,'auth:login',login)).authenticated).toBe(true)
    expect((await ok(again,'sales:list')).length).toBe(1)
+   const resumed=client(rt,true,paired.cookie)
+   expect((await ok(resumed,'auth:session')).authenticated).toBe(false)
+   await ok(resumed,'auth:login',{username:'sale',password})
+   await ok(again,'access:phone',{...issue,action:'revoke'})
+   expect((await resumed('auth:session')).status).toBe(403)
    const {secret}=await ok(again,'backup:reveal-secret',{reauthPassword:password})
    const folder=path.join(dir,'backups','local')
    const name=fs.readdirSync(folder).find(n=>n.endsWith('.sgbak'))

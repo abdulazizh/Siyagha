@@ -2,14 +2,13 @@
 const http=require('node:http')
 const https=require('node:https')
 const fs=require('node:fs')
-const {randomBytes}=require('node:crypto')
 const {isIPv4}=require('node:net')
 const {asset,policy}=require('../infrastructure/static.cjs')
 const {createRuntime}=require('./runtime.cjs')
 const local='127.0.0.1'
-function handler(runtime,{origin,mobile=false,pin,license}){
+function handler(runtime,{origin,mobile=false,license}){
  const cookie=mobile?'__Host-sg-mobile':'sg-browser'
- let paired=false
+ const mobileSessions=new Map()
  return async (req,res)=>{
    const headers={'X-Content-Type-Options':'nosniff','Cache-Control':'no-store',
      'Content-Security-Policy':policy+"; frame-src 'self' blob:",'Referrer-Policy':'no-referrer',
@@ -45,13 +44,22 @@ function handler(runtime,{origin,mobile=false,pin,license}){
         !/^\/api\/[a-z-]+:[a-z-]+$/.test(url.pathname))return send(403,null)
      const name=url.pathname.slice(5)
      let id=(req.headers.cookie||'').split(/;\s*/).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)
-     const fresh=!runtime.valid(id)
+     let device=null
+     if(mobile){
+       const pin=req.headers['x-pair']
+       device=pin?(name==='auth:session'&&runtime.phones.redeem(pin)):id
+       if(!runtime.phones.lookup(device)){
+         mobileSessions.delete(id)
+         return send(403,{ok:false,error:{code:'PAIR',message:'انتهى الرمز أو أُلغي الربط. اطلب رمزًا جديدًا من المالك.'}})
+       }
+       id=mobileSessions.get(device)
+     }
+     const fresh=!runtime.valid(id,device)
      if(fresh){
-       if(mobile&&(paired||!pin||req.headers['x-pair']!==pin))return send(403,{ok:false,error:{code:'PAIR',message:paired?'استُخدم رمز الربط. افتح Chrome على الهاتف المرتبط أو اطلب رمزًا جديدًا.':'امسح رمز الربط كاملًا وافتحه في Chrome.'}})
        if(name!=='auth:session')return send(401,{ok:false,error:{code:'AUTH_REQUIRED',message:'أعد تسجيل الدخول'}})
-       if(mobile)paired=true
-       id=runtime.issue(mobile)
-       headers['Set-Cookie']=cookie+'='+id+'; Path=/; HttpOnly; SameSite=Strict'+(mobile?'; Secure; Max-Age=86400':'')
+       id=runtime.issue(mobile,device)
+       if(mobile)mobileSessions.set(device,id)
+       headers['Set-Cookie']=cookie+'='+(device||id)+'; Path=/; HttpOnly; SameSite=Strict'+(mobile?'; Secure; Max-Age=31536000':'')
      }
      const max=mobile?256*1024:name==='backup:pick-file'?48*1024*1024:name==='receiving:pick-import'?8*1024*1024:3*1024*1024
      let length=0
@@ -81,9 +89,8 @@ async function launch({rootDir,port=47831,phone,license=require('./gate.cjs')(ro
    server.on('request',(req,res)=>{if(!ready){res.writeHead(503);res.end();return}return serve(req,res)})
    const bound=await startListener(server,host,requested)
    servers.push(server)
-   const origin=(mobile?'https://':'http://')+host+':'+bound
-   const pin=mobile?randomBytes(24).toString('hex'):undefined
-   return {url:origin+'/'+(pin?'pair#pair='+pin:''),init:()=>{serve=handler(runtime,{origin,mobile,pin,license})}}
+   const origin=(mobile?'https://':'http://')+(mobile&&phone.domain||host)+':'+bound
+   return {origin,url:origin+'/',init:()=>{serve=handler(runtime,{origin,mobile,license})}}
  }
  async function close(){
    ready=false
@@ -98,7 +105,7 @@ async function launch({rootDir,port=47831,phone,license=require('./gate.cjs')(ro
      if(!isIPv4(host)||!/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host))throw Error('Private IPv4 only')
      seller=await mount(https.createServer({cert:fs.readFileSync(cert),key:fs.readFileSync(key),minVersion:'TLSv1.2'}),host,8443,true)
    }
-   runtime=await createRuntime(rootDir)
+   runtime=await createRuntime(rootDir,seller?.origin)
    desktop.init();seller?.init();ready=true
    return {url:desktop.url,phoneUrl:seller?.url,close}
  }catch(e){await close();throw e}

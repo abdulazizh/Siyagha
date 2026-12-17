@@ -74,7 +74,18 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 // Mobile Login & Lock Screens
 // ---------------------------------------------------------------------------
 export function MobileLogin({ status, onAuthed }) {
-  const [form, setForm] = useState({ username: '', password: '' })
+  const [form, setForm] = useState({ username: status?.pairedUsername || '', password: '' })
+  const [install,setInstall]=useState(null)
+  const [standalone,setStandalone]=useState(false)
+  useEffect(()=>{
+    setStandalone(window.matchMedia('(display-mode: standalone)').matches)
+    if(window.siyaghaInstall)setInstall(window.siyaghaInstall)
+    const ready=e=>{e.preventDefault();setInstall(e)}
+    const installed=()=>setStandalone(true)
+    window.addEventListener('beforeinstallprompt',ready)
+    window.addEventListener('appinstalled',installed)
+    return ()=>{window.removeEventListener('beforeinstallprompt',ready);window.removeEventListener('appinstalled',installed)}
+  },[])
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
 
@@ -101,6 +112,7 @@ export function MobileLogin({ status, onAuthed }) {
             <MBrand shopName="صياغة" />
             <div className="m-card">
               <h1>تسجيل الدخول</h1>
+              {!standalone&&(install?<button className="m-primary" type="button" onClick={async()=>{setInstall(null);delete window.siyaghaInstall;await install.prompt()}}>تثبيت التطبيق</button>:<p className="m-muted">للتثبيت، افتح قائمة Chrome ⋮ ثم اختر «إضافة إلى الشاشة الرئيسية».</p>)}
               <p className="m-muted" style={{ margin: '5px 0 18px' }}>
                 {status?.shopName || 'محل الصياغة'} · هاتف البائع
               </p>
@@ -109,10 +121,11 @@ export function MobileLogin({ status, onAuthed }) {
                 <label htmlFor="m-username">اسم المستخدم</label>
                 <input
                   id="m-username"
+                  readOnly={Boolean(status?.pairedUsername)}
                   value={form.username}
                   onChange={e => setForm({ ...form, username: e.target.value })}
                   autoComplete="username"
-                  autoFocus
+                  autoFocus={!status?.pairedUsername}
                   maxLength={32}
                   required
                 />

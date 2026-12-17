@@ -20,7 +20,7 @@ button.onclick=async()=>{
   try{
     const response=await fetch('/api/auth:session',{method:'POST',headers:{'Content-Type':'application/json','X-Pair':pin},body:'{}'})
     const result=await response.json()
-    if(result?.ok){location.replace('/');return}
+    if(result?.ok){location.replace('/?linked=1');return}
     message.textContent=result?.error?.message||'تعذر ربط الهاتف.'
   }catch{message.textContent='تحقق من اتصالك بشبكة المحل ثم حاول مجددًا.'}
   button.disabled=false

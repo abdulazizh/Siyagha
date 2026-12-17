@@ -105,6 +105,7 @@
     "reverse": "operations:reverse"
   },
   "access": {
+    "phone": "access:phone",
     "overview": "access:overview",
     "createUser": "access:create-user",
     "updateUser": "access:update-user",

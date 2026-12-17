@@ -344,6 +344,8 @@ function Root() {
     async function boot() {
       const isHttps = typeof window !== 'undefined' && location.protocol === 'https:'
       setMobilePwa(isHttps)
+      const capture=e=>{e.preventDefault();window.siyaghaInstall=e}
+      if(isHttps)window.addEventListener('beforeinstallprompt',capture,{once:true})
       if (isHttps && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
       try {
         const stored = localStorage.getItem('siyagha-theme')

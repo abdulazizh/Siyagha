@@ -37,14 +37,12 @@ async function invoke(channel,input={}){
    if(!input)return {ok:true,data:{canceled:true}}
  }
  const headers={'Content-Type':'application/json'}
- const pin=new URLSearchParams(location.hash.slice(1)).get('pair')
- if(pin&&channel==='auth:session')headers['X-Pair']=pin
  let result
  try{
   const response=await fetch('/api/'+channel,{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:JSON.stringify(input)})
   result=await response.json()
   if(response.status===402)location.replace('/?activate=1'+location.hash)
-  if(pin&&result?.ok)history.replaceState(null,'',location.pathname)
+  if(result?.error?.code==='PAIR'&&channel!=='auth:session')location.replace('/?unpaired=1')
  }catch{
    return {ok:false,error:{code:'OFFLINE',message:channel==='sales:post'?'تعذّر تأكيد البيع. تحقّق من سجل المبيعات قبل إعادة المحاولة.':'تعذّر الاتصال بحاسوب المحل. تحقق من تشغيل الخدمة.',retryable:true}}
  }
