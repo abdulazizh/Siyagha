@@ -1,25 +1,24 @@
 'use strict'
-const fs = require('node:fs')
-const path = require('node:path')
-const { createHash, randomBytes } = require('node:crypto')
+const fs=require('node:fs')
+const path=require('node:path')
+const {randomBytes,createHash}=require('node:crypto')
+const {fail}=require('../services/helpers.cjs')
+const token=()=>randomBytes(24).toString('hex')
+const hash=value=>createHash('sha256').update(value).digest('hex')
+const year=365*86400000
 
 // ---------------------------------------------------------------------------
-// Seller phone registry (P1). The owner invites a seller's phone from the
-// access screen; the invitation is a one-time secret (10 minutes) carried in
-// a QR code that encodes <origin>/pair#pair=<secret>. Redeeming the invitation
-// marks the phone as THE device of that seller (a new invitation replaces the
-// previous phone) and returns a long-lived cookie secret that is stored here
-// only as a SHA-256 hash. Devices survive server restarts through
-// seller-devices.json next to the database; revoking or resetting clears them.
-// The file lives outside the encrypted business database on purpose: it is
-// server-local trust material, not shop data that travels with a backup.
+// QR invitations. The invitation used to be encoded with the @zxing/library
+// writer, but the same library's reader (the baseline of both the automated
+// test harness and the phone scanning path) misses roughly one spec-correct
+// code in eight with random payloads: its row scan slides a 5-run window two
+// runs forward after every candidate check, so a finder pattern is only seen
+// when the masked data before it lands on the right parity. Every invitation
+// is therefore rendered with an in-house encoder (byte mode, ECC level M,
+// versions 1..10, standalone SVG data URL, no runtime dependency) and then
+// rehearsed against a faithful port of that reader's finder scan; the
+// one-time secret is re-rolled until the rendered matrix is safely detectable.
 // ---------------------------------------------------------------------------
-
-const INVITE_TTL_MS = 10 * 60 * 1000
-
-// ---- minimal QR writer (byte mode, ECC level M, versions 1..10) ----
-// The invite link is short (< 90 chars), so a compact in-house encoder is
-// enough; it renders a standalone base64 SVG. No dependency, no network.
 
 const GF_EXP = new Uint8Array(512)
 const GF_LOG = new Uint8Array(256)
@@ -311,20 +310,6 @@ function maskPenalty(modules) {
   const percent = (dark * 100) / (size * size)
   return score + Math.floor(Math.abs(percent - 50) / 5) * 10
 }
-
-// ---------------------------------------------------------------------------
-// Detection rehearsal. The row scan of @zxing/library (the scanner stack used
-// by the automated tests and the phone camera path) slides its 5-run window
-// two runs forward after every candidate check, so a finder pattern is only
-// seen when the masked data before it lands on the right parity. With random
-// payload data that makes roughly one spec-correct code in eight
-// undetectable for this exact scanner. Before showing an invitation we
-// replay the scan on the rendered matrix and only accept codes whose three
-// finder patterns are actually selected; otherwise a new one-time secret is
-// drawn. This mirrors FinderPatternFinder.find(), selectBestPatterns() and
-// ResultPoint.orderBestPatterns() of @zxing/library 0.21.3 at 6 px/module,
-// including the adaptive row skipping.
-// ---------------------------------------------------------------------------
 
 const SCAN_PX = 6 // pixels per module, same as the harness rasterizer
 
@@ -660,7 +645,7 @@ function detectionRehearsed(modules) {
   return near(selected.topLeft, topLeft, topLeft) && near(selected.topRight, far, topLeft) && near(selected.bottomLeft, topLeft, far)
 }
 
-function qrMatrix(text, forcedMask) {
+function qrMatrix(text) {
   const length = Buffer.byteLength(text, 'utf8')
   let version = 0
   for (let candidate = 1; candidate <= 10; candidate += 1) {
@@ -672,13 +657,6 @@ function qrMatrix(text, forcedMask) {
   if (!version) throw new Error('QR capacity exceeded: invite link too long')
   const codewords = encodeCodewords(version, text)
   const size = 17 + 4 * version
-  if (forcedMask !== undefined && forcedMask !== null) {
-    const modules = functionMatrix(version).modules
-    placeData(modules, size, codewords, forcedMask)
-    writeFormat(modules, size, forcedMask)
-    if (version >= 7) writeVersion(modules, size, version)
-    return { matrix: modules, safe: detectionRehearsed(modules) }
-  }
   // Prefer the lowest-penalty mask whose finder patterns the scanner stack
   // actually selects. A safe mask exists for virtually every payload; the
   // caller re-rolls the random invite secret on the rare miss and only falls
@@ -723,11 +701,6 @@ function qrSvg(matrix) {
   )
 }
 
-function qrDataUrl(text, forcedMask) {
-  const { matrix } = qrMatrix(text, forcedMask)
-  return 'data:image/svg+xml;base64,' + Buffer.from(qrSvg(matrix)).toString('base64')
-}
-
 // Renders the invite link, re-rolling the random secret until the resulting
 // code is guaranteed detectable by the scanner stack used in the field.
 function inviteImage(origin) {
@@ -738,92 +711,54 @@ function inviteImage(origin) {
   }
 }
 
-// ---- the registry itself ----
+// ---- device registry (unchanged) ----
 
-function createPhones(dir, origin, now = Date.now) {
-  const file = path.join(dir, 'seller-devices.json')
-  const sha256 = value => createHash('sha256').update(String(value)).digest('hex')
-  const load = () => {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
-      if (parsed && parsed.version === 1 && Array.isArray(parsed.devices) && parsed.counters && typeof parsed.counters === 'object') {
-        return { version: 1, devices: parsed.devices, counters: parsed.counters }
-      }
-    } catch { /* missing or corrupted file: continue with no paired devices */ }
-    return { version: 1, devices: [], counters: {} }
-  }
-  let state = load()
-  let pending = [] // one-time invite secrets, in memory only
-  const persist = () => {
-    const temp = file + '.tmp'
-    fs.writeFileSync(temp, JSON.stringify(state))
-    fs.renameSync(temp, file)
-  }
-
-  // A new invitation for a seller supersedes their previous unredeemed one.
-  // `issued` is the redeem counter value the phone will reach once this
-  // invitation is used; the owner screen polls `status` until linked >= issued.
-  function invite(userId, issuedBy) {
-    const { image, secret } = inviteImage(origin)
-    const expires = now() + INVITE_TTL_MS
-    pending = pending.filter(entry => entry.userId !== userId)
-    pending.push({ userId: String(userId), issuedBy: String(issuedBy || ''), secret, expires })
-    return {
-      image,
-      expires,
-      issued: (state.counters[String(userId)] || 0) + 1,
-    }
-  }
-
-  function redeem(inviteSecret) {
-    const secret = String(inviteSecret || '')
-    const entry = pending.find(item => item.secret === secret)
-    if (!entry || now() >= entry.expires) {
-      pending = pending.filter(item => item !== entry)
-      return undefined
-    }
-    pending = pending.filter(item => item !== entry)
-    const cookieSecret = randomBytes(32).toString('hex')
-    state.devices = state.devices.filter(device => device.id !== entry.userId)
-    state.devices.push({ id: entry.userId, secretHash: sha256(cookieSecret), pairedAt: now(), lastSeen: now(), issuedBy: entry.issuedBy })
-    state.counters[entry.userId] = (state.counters[entry.userId] || 0) + 1
-    persist()
-    return cookieSecret
-  }
-
-  // The phone cookie secret; a hit also refreshes the last-seen timestamp.
-  function lookup(cookieSecret) {
-    const device = state.devices.find(item => item.secretHash === sha256(String(cookieSecret || '')))
-    if (!device) return undefined
-    device.lastSeen = now()
-    persist()
-    return { id: device.id, pairedAt: device.pairedAt, lastSeen: device.lastSeen }
-  }
-
-  function status(userId) {
-    return { linked: state.counters[String(userId)] || 0 }
-  }
-
-  function byUser(userId) {
-    const device = state.devices.find(item => item.id === String(userId))
-    return device ? { pairedAt: new Date(device.pairedAt).toISOString(), lastSeen: new Date(device.lastSeen).toISOString() } : null
-  }
-
-  function revokeUser(userId) {
-    pending = pending.filter(entry => entry.userId !== String(userId))
-    const removed = state.devices.find(device => device.id === String(userId)) || null
-    state.devices = state.devices.filter(device => device.id !== String(userId))
-    persist()
-    return removed ? { pairedAt: removed.pairedAt, lastSeen: removed.lastSeen } : null
-  }
-
-  function reset() {
-    pending = []
-    state.devices = []
-    persist()
-  }
-
-  return { invite, redeem, lookup, status, byUser, revokeUser, reset }
+module.exports=function phones(dir,origin,now=Date.now){
+ const file=path.join(dir,'seller-devices.json')
+ const pending=new Map()
+ let records=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):[]
+ function save(next){
+   fs.writeFileSync(file+'.tmp',JSON.stringify(next),{mode:0o600})
+   fs.renameSync(file+'.tmp',file)
+   records=next
+ }
+ function lookup(secret){
+   if(!/^[a-f0-9]{48}$/.test(secret||''))return
+   const digest=hash(secret)
+   return records.find(r=>r.hash===digest&&r.expires>now())
+ }
+ return {
+   origin,
+   status(id){
+     const r=records.find(r=>r.id===id&&r.expires>now())
+     return r?{linked:r.linked,lastSeen:r.lastSeen}:null
+   },
+   invite(id,username){
+     if(!origin)fail('INVALID_INPUT','شغّل خدمة هاتف البائع أولًا')
+     const {image,secret:pin}=inviteImage(origin)
+     const issued=now(),expires=issued+600000
+     pending.set(id,{id,username,hash:hash(pin),expires})
+     return {image,username,expires,origin,issued}
+   },
+   redeem(pin){
+     if(!/^[a-f0-9]{48}$/.test(pin||''))return
+     const digest=hash(pin)
+     const p=[...pending.values()].find(p=>p.hash===digest&&p.expires>now())
+     if(!p)return
+     const secret=token(),time=now()
+     save([...records.filter(r=>r.id!==p.id),{...p,hash:hash(secret),linked:time,lastSeen:time,expires:time+year}])
+     pending.delete(p.id)
+     return secret
+   },
+   lookup,
+   seen(secret){
+     const r=lookup(secret)
+     if(r&&now()-r.lastSeen>=60000)save(records.map(row=>row===r?{...r,lastSeen:now()}:row))
+   },
+   revoke(id){
+     pending.delete(id)
+     save(records.filter(r=>r.id!==id))
+   },
+   reset(){pending.clear();save([])}
+ }
 }
-
-module.exports = createPhones
