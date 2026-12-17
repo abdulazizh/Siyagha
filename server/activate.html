@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تفعيل نظام الصياغ</title>
+<style>
+body{margin:0;min-height:100svh;display:grid;place-items:center;background:#142e33;color:#faf6ed;font:17px/1.8 Tahoma,sans-serif}
+main{width:min(86vw,420px);border-top:2px solid #d4b173;padding:32px 0}
+strong{color:#d4b173}h1{margin:14px 0 0}p{color:#c5d3d2;margin:4px 0 28px}
+input,button{box-sizing:border-box;width:100%;font:inherit;border:none;border-radius:6px;padding:12px;margin:8px 0}
+input{text-align:center;letter-spacing:1px}button{background:#d4b173;color:#142e33;font-weight:bold;cursor:pointer}
+output{color:#ffcfac}
+</style>
+<main><strong>◈　نظام الصياغ</strong><h1>تفعيل حاسوب المحل</h1>
+<p>اتصل بالإنترنت وأدخل الكود المخصّص لنظام الصياغ. يستخدم هاتف البائع ترخيص هذا الحاسوب.</p>
+<form><label>كود التفعيل<input dir="ltr" required maxlength="256" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXXXXXX-XXXXXXXX"></label>
+<button>تفعيل النظام</button><output role="status"></output></form></main>
+<script>
+document.querySelector('form').onsubmit=async function(e){
+ e.preventDefault()
+ const [input,button,message]=this.elements
+ button.disabled=true
+ message.textContent='جارٍ التحقق…'
+ try{
+  const r=await fetch('/activate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:input.value})})
+  const result=await r.json()
+  if(result?.valid)location.replace('/?ready=1')
+  else message.textContent=result?.reason||'تعذّر التفعيل. حدّث الصفحة وحاول مجددًا.'
+ }catch{message.textContent='تعذّر الاتصال بالخدمة المحلية.'}
+ finally{button.disabled=false}
+}
+</script></html>

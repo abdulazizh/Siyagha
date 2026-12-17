@@ -1,0 +1,28 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>صياغة · ربط الهاتف</title>
+<style>
+body{background:#142e33;color:#fff9ed;font:17px/1.9 Tahoma,sans-serif;margin:12vh auto;width:min(86%,420px)}
+strong,output{color:#dfbe82}button{background:#dfbe82;color:#142e33;font:inherit;font-weight:bold;border:0;border-radius:8px;width:100%;padding:10px;margin:16px 0}
+</style>
+<strong>◈ صياغة</strong><h1>ربط هاتف البائع</h1>
+<p>افتح هذه الصفحة في Chrome على هاتف البائع. تأكد من أمان الاتصال قبل المتابعة. الرمز صالح لهاتف واحد.</p>
+<button>ربط هذا الهاتف</button><output role="status"></output>
+<script>
+const button=document.querySelector('button'),message=document.querySelector('output')
+const pin=new URLSearchParams(location.hash.slice(1)).get('pair')
+if(!/^[a-f0-9]{48}$/.test(pin||'')){
+  button.disabled=true
+  message.textContent='رمز الربط غير مكتمل. أعد مسح الرمز وافتح الرابط كاملًا.'
+}
+button.onclick=async()=>{
+  button.disabled=true
+  try{
+    const response=await fetch('/api/auth:session',{method:'POST',headers:{'Content-Type':'application/json','X-Pair':pin},body:'{}'})
+    const result=await response.json()
+    if(result?.ok){location.replace('/');return}
+    message.textContent=result?.error?.message||'تعذر ربط الهاتف.'
+  }catch{message.textContent='تحقق من اتصالك بشبكة المحل ثم حاول مجددًا.'}
+  button.disabled=false
+}
+</script></html>

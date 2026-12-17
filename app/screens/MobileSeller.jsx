@@ -1,0 +1,1210 @@
+'use client'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ipc, fmtWeight, fmtIqd, fmtDateTime, newKey, cleanIqdInput } from '../lib/api'
+import { applyTheme } from './Settings'
+
+// Exact SVG icon set from prototype/siyagha-mobile-pos.html (24x24 stroked paths).
+const M_PATHS = {
+  gem: 'M3 8l4-5h10l4 5-9 13zM3 8h18M7 3l5 18 5-18',
+  home: 'm3 10 9-7 9 7v10h-6v-6H9v6H3z',
+  scan: 'M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M7 8v8m3-8v8m4-8v8m3-8v8',
+  history: 'M5 3h14v18l-3-2-4 2-4-2-3 2zM8 8h8m-8 4h8m-8 4h5',
+  moon: 'M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11z',
+  sun: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2',
+  user: 'M5 21v-2a7 7 0 0 1 14 0v2',
+  back: 'm10 5 7 7-7 7M3 12h14',
+  plus: 'M12 5v14M5 12h14',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6m4-6v6',
+  check: 'm4 12 5 5L20 6',
+  chev: 'm15 6-6 6 6 6',
+  close: 'm6 6 12 12M18 6 6 18',
+  bag: 'M5 8h14l2 13H3zM8 8V6a4 4 0 0 1 8 0v2',
+  ring: 'm8 7 1-4h6l1 4',
+  logout: 'M10 4H4v16h6m4-12 4 4-4 4M8 12h10',
+  lock: 'M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5z',
+}
+
+function MIcon({ name }) {
+  const d = M_PATHS[name] || M_PATHS.gem
+  return (
+    <svg className="m-ico" viewBox="0 0 24 24" aria-hidden="true">
+      {name === 'sun' ? <circle cx="12" cy="12" r="4" /> : null}
+      {name === 'user' ? <circle cx="12" cy="8" r="3" /> : null}
+      {name === 'ring' ? <circle cx="12" cy="14" r="7" /> : null}
+      <path d={d} />
+    </svg>
+  )
+}
+
+function MBrand({ shopName }) {
+  return (
+    <div className="m-brand">
+      <div className="m-mark"><MIcon name="gem" /></div>
+      <div style={{ minWidth: 0 }}>
+        <strong>{shopName || 'صياغة'}</strong>
+        <small>SIYAGHA</small>
+      </div>
+    </div>
+  )
+}
+
+function fmtTime(iso) {
+  if (!iso) return '—'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '—'
+  try {
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Baghdad',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date)
+  } catch {
+    return fmtDateTime(iso).slice(11, 16) || '—'
+  }
+}
+
+// MOB-04: an attempt whose confirmation may not have arrived stays strictly in
+// JS module memory (never in localStorage/sessionStorage — MOB-05).
+let pendingAttempt = null
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+// ---------------------------------------------------------------------------
+// Mobile Login & Lock Screens
+// ---------------------------------------------------------------------------
+export function MobileLogin({ status, onAuthed }) {
+  const [form, setForm] = useState({ username: '', password: '' })
+  const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(false)
+
+  async function submit(event) {
+    event.preventDefault()
+    setError(null)
+    setBusy(true)
+    try {
+      const session = await ipc('auth', 'login', { username: form.username.trim(), password: form.password })
+      onAuthed(session)
+    } catch (e) {
+      setError(e)
+      setForm(prev => ({ ...prev, password: '' }))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="m-pwa">
+      <div className="m-shell">
+        <main className="m-main">
+          <div className="m-login">
+            <MBrand shopName="صياغة" />
+            <div className="m-card">
+              <h1>تسجيل الدخول</h1>
+              <p className="m-muted" style={{ margin: '5px 0 18px' }}>
+                {status?.shopName || 'محل الصياغة'} · هاتف البائع
+              </p>
+              {error ? <div className="m-alert is-error" role="alert">{error.message}</div> : null}
+              <form onSubmit={submit}>
+                <label htmlFor="m-username">اسم المستخدم</label>
+                <input
+                  id="m-username"
+                  value={form.username}
+                  onChange={e => setForm({ ...form, username: e.target.value })}
+                  autoComplete="username"
+                  autoFocus
+                  maxLength={32}
+                  required
+                />
+                <label htmlFor="m-password">كلمة المرور</label>
+                <input
+                  id="m-password"
+                  type="password"
+                  value={form.password}
+                  onChange={e => setForm({ ...form, password: e.target.value })}
+                  autoComplete="current-password"
+                  required
+                />
+                <button className="m-primary" type="submit" disabled={busy || !form.username.trim() || !form.password}>
+                  {busy ? 'جارٍ التحقق…' : 'دخول'}
+                </button>
+              </form>
+            </div>
+            <p className="m-muted" style={{ textAlign: 'center' }}>
+              بعد 5 محاولات خاطئة يُقفل الحساب مؤقتاً 5 دقائق
+            </p>
+          </div>
+        </main>
+      </div>
+    </div>
+  )
+}
+
+export function MobileLock({ session, onUnlocked, onLogout }) {
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const name = session.actor?.displayName || session.actor?.username || ''
+
+  async function submit(event) {
+    event.preventDefault()
+    setError(null)
+    setBusy(true)
+    try {
+      const next = await ipc('auth', 'unlock', { password })
+      setPassword('')
+      onUnlocked(next)
+    } catch (e) {
+      setError(e)
+      setPassword('')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="m-pwa">
+      <div className="m-shell">
+        <main className="m-main">
+          <div className="m-login">
+            <MBrand shopName={session.shopName || 'صياغة'} />
+            <div className="m-card">
+              <h1>الجلسة مقفلة</h1>
+              <p className="m-muted" style={{ margin: '5px 0 18px' }}>
+                {name} · أدخل كلمة المرور للمتابعة
+              </p>
+              {error ? <div className="m-alert is-error" role="alert">{error.message}</div> : null}
+              <form onSubmit={submit}>
+                <label htmlFor="m-unlock-pass">كلمة المرور</label>
+                <input
+                  id="m-unlock-pass"
+                  type="password"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  autoFocus
+                  required
+                />
+                <div className="m-stack">
+                  <button className="m-primary" type="submit" disabled={busy || !password}>
+                    <MIcon name="lock" />
+                    {busy ? 'جارٍ الفتح…' : 'متابعة العمل'}
+                  </button>
+                  <button className="m-secondary" type="button" onClick={onLogout} disabled={busy}>
+                    <MIcon name="logout" />
+                    تسجيل الخروج
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Camera Scanner inside prototype .m-scanview frame
+// ---------------------------------------------------------------------------
+function MobileScanner({ active, onCode, disabled, resetToken, onToggle }) {
+  const videoRef = useRef(null)
+  const onCodeRef = useRef(onCode)
+  const lastCodeRef = useRef(null)
+  const [camError, setCamError] = useState('')
+  const [streaming, setStreaming] = useState(false)
+
+  onCodeRef.current = onCode
+
+  useEffect(() => {
+    lastCodeRef.current = null
+  }, [resetToken])
+
+  useEffect(() => {
+    if (!active || disabled) {
+      setStreaming(false)
+      return undefined
+    }
+    let stopped = false
+    let controls = null
+    const element = videoRef.current
+    setCamError('')
+
+    async function run() {
+      try {
+        const { BrowserMultiFormatReader } = await import('@zxing/browser')
+        if (stopped) return
+        controls = await new BrowserMultiFormatReader().decodeFromConstraints(
+          { audio: false, video: { facingMode: { ideal: 'environment' } } },
+          element,
+          result => {
+            if (!result || stopped) return
+            const text = result.getText()
+            if (!text || text === lastCodeRef.current) return
+            lastCodeRef.current = text
+            onCodeRef.current(text)
+          },
+        )
+        if (!stopped) setStreaming(true)
+      } catch {
+        if (!stopped) {
+          setStreaming(false)
+          setCamError('تعذّر فتح الكاميرا. امنح إذن الكاميرا أو أدخل الباركود يدوياً.')
+        }
+      }
+    }
+
+    run()
+    return () => {
+      stopped = true
+      setStreaming(false)
+      try { controls?.stop() } catch { /* ignore */ }
+      try { element?.srcObject?.getTracks().forEach(t => t.stop()) } catch { /* ignore */ }
+    }
+  }, [active, disabled])
+
+  return (
+    <>
+      <div className="m-scanview">
+        {active && !disabled ? (
+          <video ref={videoRef} className="m-scanvideo" autoPlay playsInline muted />
+        ) : null}
+        <div className="m-target">
+          <div className="m-barcode" />
+          <div className="m-beam" />
+          <span className="m-mono" style={{ fontSize: 11 }}>
+            {streaming ? 'الكاميرا نشطة · امسح الملصق' : 'CODE 128'}
+          </span>
+        </div>
+      </div>
+      {camError ? <div className="m-alert is-error" role="alert">{camError}</div> : null}
+      <button type="button" className="m-primary" disabled={disabled} onClick={onToggle}>
+        <MIcon name="scan" />
+        {active ? 'إيقاف الكاميرا' : 'مسح بالكاميرا'}
+      </button>
+    </>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Main Mobile Seller PWA Shell
+// ---------------------------------------------------------------------------
+export default function MobileSeller({ session, onSession, onRefresh }) {
+  const actor = session.actor
+  const sellerName = actor?.displayName || actor?.username || 'البائع'
+  const businessDate = session.businessDate || ''
+
+  const [theme, setTheme] = useState(() => {
+    try {
+      const saved = localStorage.getItem('siyagha-theme')
+      return saved === 'dark' ? 'dark' : 'light'
+    } catch {
+      return 'light'
+    }
+  })
+
+  const [page, setPage] = useState('home') // home | scan | sale | history
+  const [cart, setCart] = useState([])
+  const [editingUid, setEditingUid] = useState(null)
+  const [focusKey, setFocusKey] = useState(null)
+  const [barcode, setBarcode] = useState('')
+  const [scanBusy, setScanBusy] = useState(false)
+  const [scanError, setScanError] = useState('')
+  const [cameraActive, setCameraActive] = useState(true)
+  const [resetToken, setResetToken] = useState(0)
+
+  const [sales, setSales] = useState([])
+  const [salesLoading, setSalesLoading] = useState(true)
+  const [salesError, setSalesError] = useState('')
+  const [historyScope, setHistoryScope] = useState('today') // today | all
+
+  const [phase, setPhase] = useState('idle') // idle | posting | verifying | pending
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
+  const [postError, setPostError] = useState('')
+
+  const [toastMsg, setToastMsg] = useState('')
+  const toastTimerRef = useRef(null)
+
+  const [sheet, setSheet] = useState(null) // null | { type: 'account' | 'review' | 'success' | 'detail', sale?, loading? }
+
+  const keyRef = useRef(newKey())
+  const priceRefs = useRef(new Map())
+  const busy = phase === 'posting' || phase === 'verifying'
+  const editLock = busy || phase === 'pending'
+
+  const showToast = useCallback(msg => {
+    if (!msg) return
+    setToastMsg(msg)
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = setTimeout(() => setToastMsg(''), 3000)
+  }, [])
+
+  useEffect(() => () => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+  }, [])
+
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine)
+    update()
+    window.addEventListener('online', update)
+    window.addEventListener('offline', update)
+    return () => {
+      window.removeEventListener('online', update)
+      window.removeEventListener('offline', update)
+    }
+  }, [])
+
+  const loadSales = useCallback(async () => {
+    setSalesLoading(true)
+    setSalesError('')
+    try {
+      const list = await ipc('sales', 'list', { limit: 100 })
+      setSales(Array.isArray(list) ? list : [])
+    } catch (e) {
+      setSalesError(e.message || 'تعذّر تحميل سجل المبيعات')
+    } finally {
+      setSalesLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadSales()
+  }, [loadSales])
+
+  // Focus newly added price input ONCE without re-selecting during typing.
+  useEffect(() => {
+    if (!focusKey) return
+    const target = priceRefs.current.get(focusKey)
+    if (target) {
+      target.focus()
+      target.select?.()
+    }
+    setFocusKey(null)
+  }, [focusKey])
+
+  const resetKey = useCallback(() => {
+    keyRef.current = newKey()
+  }, [])
+
+  const succeedSale = useCallback(res => {
+    setCart([])
+    setEditingUid(null)
+    setFocusKey(null)
+    setPostError('')
+    keyRef.current = newKey()
+    pendingAttempt = null
+    setPhase('idle')
+    setResetToken(t => t + 1)
+    setPage('home')
+    setSheet({ type: 'success', sale: res })
+    loadSales()
+  }, [loadSales])
+
+  // MOB-04: recover a pending attempt on mount if confirmation was lost.
+  useEffect(() => {
+    if (!pendingAttempt) return
+    const key = pendingAttempt.key
+    setPhase('verifying')
+    ipc('sales', 'status', { key })
+      .then(res => {
+        if (pendingAttempt?.key !== key) return
+        if (res.found) succeedSale(res.sale)
+        else {
+          pendingAttempt = null
+          setPhase('idle')
+        }
+      })
+      .catch(() => setPhase('pending'))
+  }, [succeedSale])
+
+  const toggleTheme = useCallback(() => {
+    const next = theme === 'light' ? 'dark' : 'light'
+    setTheme(next)
+    applyTheme(next)
+    try { localStorage.setItem('siyagha-theme', next) } catch { /* ignore */ }
+  }, [theme])
+
+  const handleScanCode = useCallback(async raw => {
+    const code = String(raw || '').trim()
+    if (!code || editLock || scanBusy) return
+    setScanBusy(true)
+    setScanError('')
+    try {
+      const item = await ipc('barcode', 'resolve', { barcode: code })
+      if (cart.some(line => line.item.itemId === item.itemId)) {
+        showToast('القطعة مضافة بالفعل')
+        setFocusKey(cart.find(line => line.item.itemId === item.itemId)?.uid || null)
+        setPage('sale')
+        return
+      }
+      if (!item.available) {
+        const msg = item.status === 'SOLD' ? 'تم بيع هذه القطعة مسبقاً' : 'القطعة غير متاحة للبيع حالياً'
+        setScanError(msg)
+        showToast(msg)
+        return
+      }
+      const uid = newKey()
+      setCart(prev => [...prev, { uid, item, finalIqd: '' }])
+      resetKey()
+      setBarcode('')
+      setResetToken(t => t + 1)
+      setFocusKey(uid)
+      setPage('sale')
+      showToast('تمت إضافة القطعة')
+    } catch (e) {
+      setScanError(e.message || 'تعذّر قراءة الباركود')
+      showToast(e.message || 'تعذّر قراءة الباركود')
+    } finally {
+      setScanBusy(false)
+    }
+  }, [cart, editLock, resetKey, scanBusy, showToast])
+
+  function updatePrice(uid, rawValue) {
+    const clean = cleanIqdInput(rawValue)
+    setCart(prev => prev.map(line => (line.uid === uid ? { ...line, finalIqd: clean } : line)))
+    setPostError('')
+    resetKey()
+  }
+
+  function removeLine(uid) {
+    setCart(prev => prev.filter(line => line.uid !== uid))
+    setPostError('')
+    resetKey()
+    setResetToken(t => t + 1)
+  }
+
+  const totalIqd = cart.reduce((sum, line) => sum + (Number(line.finalIqd) || 0), 0)
+  const totalWeightMg = cart.reduce((sum, line) => sum + Number(line.item.netMg || 0), 0)
+  const allPriced = cart.length > 0 && cart.every(line => Number.isSafeInteger(Number(line.finalIqd)) && Number(line.finalIqd) > 0)
+  const missingPrices = cart.filter(line => !(Number(line.finalIqd) > 0)).length
+
+  async function verifyPending() {
+    const key = keyRef.current
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (keyRef.current !== key) { setPhase('idle'); return }
+      try {
+        const res = await ipc('sales', 'status', { key })
+        if (keyRef.current !== key) { setPhase('idle'); return }
+        if (res.found) { succeedSale(res.sale); return }
+        if (!navigator.onLine) break
+        await sleep(2000)
+      } catch {
+        break
+      }
+    }
+    setPhase('pending')
+  }
+
+  async function postSale() {
+    if (!allPriced || busy) return
+    setPostError('')
+    setPhase('posting')
+    const key = keyRef.current
+    const payload = cart.map(line => ({
+      itemId: line.item.itemId,
+      finalIqd: Number(line.finalIqd),
+      version: line.item.version,
+    }))
+    pendingAttempt = { key }
+    try {
+      const res = await ipc('sales', 'post', { key, lines: payload })
+      succeedSale(res)
+    } catch (e) {
+      setSheet(null)
+      if (e?.retryable) {
+        showToast('لم يصل التأكيد. جارٍ التحقق من نتيجة البيع…')
+        await verifyPending()
+      } else {
+        pendingAttempt = null
+        setPhase('idle')
+        setPostError(e.message || 'تعذّر اعتماد البيع')
+        showToast(e.message || 'تعذّر اعتماد البيع')
+      }
+    }
+  }
+
+  function handleCheckoutPress() {
+    setPostError('')
+    if (phase === 'pending') {
+      if (!navigator.onLine) {
+        setPostError('لا اتصال بحاسوب المحل. تحقق من الشبكة ثم أعد المحاولة.')
+        return
+      }
+      postSale()
+      return
+    }
+    if (!online) {
+      setPostError('لا اتصال بحاسوب المحل · السلة مسودة مؤقتة')
+      return
+    }
+    if (!allPriced) {
+      setPostError('أدخل سعر بيع صحيحاً لكل قطعة')
+      return
+    }
+    setSheet({ type: 'review' })
+  }
+
+  async function openSaleDetail(sale) {
+    setSheet({ type: 'detail', sale, loading: !sale.items?.length })
+    try {
+      const full = await ipc('sales', 'get', { id: sale.id || sale.saleId || sale.operationId })
+      setSheet({ type: 'detail', sale: full, loading: false })
+    } catch {
+      setSheet(prev => (prev?.type === 'detail' ? { ...prev, loading: false } : prev))
+    }
+  }
+
+  async function doLock() {
+    try {
+      const next = await ipc('auth', 'lock')
+      setSheet(null)
+      onSession(next)
+    } catch (e) {
+      showToast(e.message)
+      onRefresh()
+    }
+  }
+
+  async function doLogout() {
+    if (cart.length > 0) {
+      setSheet(null)
+      showToast('أكمل العملية الحالية أو أزل القطع قبل الخروج')
+      return
+    }
+    try {
+      const next = await ipc('auth', 'logout')
+      setSheet(null)
+      onSession(next)
+    } catch (e) {
+      showToast(e.message)
+      onRefresh()
+    }
+  }
+
+  // Computed seller stats
+  const todaySales = useMemo(
+    () => sales.filter(s => (!businessDate || s.businessDate === businessDate) && !s.reversed),
+    [sales, businessDate],
+  )
+  const todayTotalIqd = todaySales.reduce((sum, s) => sum + Number(s.totalIqd || 0), 0)
+  const todayWeightMg = todaySales.reduce((sum, s) => sum + Number(s.totalWeightMg || 0), 0)
+  const todayPieces = todaySales.reduce((sum, s) => sum + Number(s.count || s.items?.length || 0), 0)
+
+  const karatCards = useMemo(() => {
+    const map = new Map([[21, { karat: 21, weightMg: 0, count: 0 }], [24, { karat: 24, weightMg: 0, count: 0 }]])
+    for (const s of todaySales) {
+      for (const item of s.items || []) {
+        const k = Number(item.karat)
+        const cur = map.get(k) || { karat: k, weightMg: 0, count: 0 }
+        cur.weightMg += Number(item.netMg || 0)
+        cur.count += 1
+        map.set(k, cur)
+      }
+    }
+    return [...map.values()].sort((a, b) => a.karat - b.karat)
+  }, [todaySales])
+
+  const shownHistory = useMemo(
+    () => (historyScope === 'today' ? sales.filter(s => !businessDate || s.businessDate === businessDate) : sales),
+    [sales, historyScope, businessDate],
+  )
+  const activeShownHistory = useMemo(() => shownHistory.filter(s => !s.reversed), [shownHistory])
+  const historyTotalIqd = activeShownHistory.reduce((sum, s) => sum + Number(s.totalIqd || 0), 0)
+  const historyWeightMg = activeShownHistory.reduce((sum, s) => sum + Number(s.totalWeightMg || 0), 0)
+  const historyPieces = activeShownHistory.reduce((sum, s) => sum + Number(s.count || s.items?.length || 0), 0)
+
+  function renderSaleRow(s) {
+    const itemCount = s.count || s.items?.length || 0
+    return (
+      <button key={s.id || s.number} type="button" className="m-listrow" onClick={() => openSaleDetail(s)}>
+        <div>
+          <h3>
+            بيع <bdi className="m-mono">#{s.number}</bdi>
+            {s.reversed ? <span className="m-muted" style={{ marginInlineStart: 6 }}>(معكوسة)</span> : null}
+          </h3>
+          <span className="m-muted">
+            <bdi className="m-mono">{fmtTime(s.postedAt || s.createdAt)}</bdi> · {itemCount} قطعة ·{' '}
+            <bdi className="m-mono">{fmtWeight(s.totalWeightMg)}</bdi> <span className="m-unit">غم</span>
+          </span>
+        </div>
+        <div className="m-rval">
+          <b><bdi className="m-mono">{fmtIqd(s.totalIqd, false)}</bdi> <span className="m-unit">د.ع</span></b>
+        </div>
+        <MIcon name="chev" />
+      </button>
+    )
+  }
+
+  return (
+    <div className="m-pwa">
+      <div className="m-shell">
+        <header className="m-top">
+          <MBrand shopName={session.shopName || 'صياغة'} />
+          <div className="m-actions">
+            <button
+              type="button"
+              className="m-iconbtn"
+              onClick={toggleTheme}
+              aria-label="تبديل المظهر"
+              title={theme === 'dark' ? 'المظهر الفاتح' : 'المظهر الداكن'}
+            >
+              <MIcon name={theme === 'light' ? 'moon' : 'sun'} />
+            </button>
+            <button
+              type="button"
+              className="m-iconbtn"
+              onClick={() => setSheet({ type: 'account' })}
+              aria-label="الحساب"
+            >
+              <MIcon name="user" />
+            </button>
+          </div>
+        </header>
+
+        <main className="m-main">
+          {page === 'home' ? (
+            <>
+              <div className="m-intro">
+                <div>
+                  <p className="m-muted">نقطة البيع</p>
+                  <h1>مرحباً، {sellerName}</h1>
+                </div>
+                <span className={`m-status ${online ? '' : 'is-offline'}`}>
+                  <i className="m-dot" />
+                  {online ? 'متصل بالمحل' : 'غير متصل'}
+                </span>
+              </div>
+
+              <section className="m-hero">
+                <div className="m-row">
+                  <span className="m-muted">إجمالي مبيعات اليوم</span>
+                  <span className="m-gold"><MIcon name="bag" /></span>
+                </div>
+                <div className="m-amount">
+                  <bdi className="m-mono">{fmtIqd(todayTotalIqd, false)}</bdi>{' '}
+                  <span className="m-unit">د.ع</span>
+                </div>
+                <div className="m-herofoot">
+                  <div>
+                    <span className="m-muted">الوزن المباع</span>
+                    <b><bdi className="m-mono">{fmtWeight(todayWeightMg)}</bdi> <span className="m-unit">غم</span></b>
+                  </div>
+                  <div>
+                    <span className="m-muted">القطع المباعة</span>
+                    <b className="m-mono">{todayPieces}</b>
+                  </div>
+                  <div>
+                    <span className="m-muted">العمليات</span>
+                    <b className="m-mono">{todaySales.length}</b>
+                  </div>
+                </div>
+              </section>
+
+              <button
+                type="button"
+                className="m-primary m-new"
+                onClick={() => {
+                  if (cart.length) setPage('sale')
+                  else { setCameraActive(true); setPage('scan') }
+                }}
+              >
+                <MIcon name="scan" />
+                {cart.length ? `متابعة عملية البيع (${cart.length})` : 'عملية بيع جديدة'}
+              </button>
+
+              <section className="m-section">
+                <div className="m-sectionhead">
+                  <h2>الأوزان حسب العيار</h2>
+                  <span className="m-muted">اليوم</span>
+                </div>
+                <div className="m-grid">
+                  {karatCards.map(k => (
+                    <div key={k.karat} className="m-card m-metric">
+                      <span className="m-tag">عيار {k.karat}</span>
+                      <div className="m-num">
+                        <bdi className="m-mono">{fmtWeight(k.weightMg)}</bdi>{' '}
+                        <span className="m-unit">غم</span>
+                      </div>
+                      <span className="m-muted">{k.count} قطعة</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="m-section">
+                <div className="m-sectionhead">
+                  <h2>آخر المبيعات</h2>
+                  <button type="button" className="m-link" onClick={() => setPage('history')}>عرض الكل</button>
+                </div>
+                {salesLoading && !sales.length ? (
+                  <div className="m-card m-muted">جارٍ تحميل المبيعات…</div>
+                ) : salesError && !sales.length ? (
+                  <div className="m-alert is-error">{salesError}</div>
+                ) : todaySales.length ? (
+                  <div className="m-card m-list">
+                    {todaySales.slice(0, 3).map(renderSaleRow)}
+                  </div>
+                ) : (
+                  <div className="m-card m-empty">
+                    <MIcon name="history" />
+                    <p>لا توجد مبيعات لك اليوم بعد</p>
+                  </div>
+                )}
+              </section>
+            </>
+          ) : null}
+
+          {page === 'scan' ? (
+            <>
+              <div className="m-intro">
+                <div>
+                  <p className="m-muted">عملية بيع</p>
+                  <h1>مسح الباركود</h1>
+                </div>
+                <button
+                  type="button"
+                  className="m-iconbtn"
+                  onClick={() => setPage(cart.length ? 'sale' : 'home')}
+                  aria-label="رجوع"
+                >
+                  <MIcon name="back" />
+                </button>
+              </div>
+
+              <div className="m-stack">
+                <MobileScanner
+                  active={cameraActive}
+                  disabled={editLock || scanBusy}
+                  resetToken={resetToken}
+                  onCode={handleScanCode}
+                  onToggle={() => { setScanError(''); setCameraActive(v => !v) }}
+                />
+
+                {scanError ? <div className="m-alert is-error" role="alert">{scanError}</div> : null}
+
+                <form
+                  onSubmit={e => {
+                    e.preventDefault()
+                    handleScanCode(barcode)
+                  }}
+                >
+                  <label htmlFor="m-code" className="m-muted">أو أدخل الباركود يدوياً</label>
+                  <input
+                    id="m-code"
+                    className="m-scaninput"
+                    value={barcode}
+                    onChange={e => setBarcode(e.target.value)}
+                    placeholder="أدخل رمز الباركود"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={editLock || scanBusy}
+                  />
+                  <button className="m-secondary" type="submit" disabled={editLock || scanBusy || !barcode.trim()}>
+                    {scanBusy ? 'جارٍ البحث…' : 'إضافة الباركود'}
+                  </button>
+                </form>
+
+                {cart.length ? (
+                  <button type="button" className="m-secondary" onClick={() => setPage('sale')}>
+                    <MIcon name="back" />
+                    العودة إلى عملية البيع ({cart.length})
+                  </button>
+                ) : null}
+              </div>
+            </>
+          ) : null}
+
+          {page === 'sale' ? (
+            <>
+              <div className="m-intro">
+                <div>
+                  <p className="m-muted">نقطة البيع</p>
+                  <h1>عملية بيع</h1>
+                </div>
+                <span className="m-badge">{cart.length} قطعة</span>
+              </div>
+
+              {cart.length ? (
+                cart.map((line, index) => {
+                  const item = line.item
+                  const code = item.barcode || item.itemCode || item.code
+                  const isEditing = editingUid === line.uid
+                  const displayVal = isEditing
+                    ? line.finalIqd
+                    : line.finalIqd
+                      ? fmtIqd(line.finalIqd, false)
+                      : ''
+                  return (
+                    <article key={line.uid} className="m-card m-saleitem">
+                      <div className="m-row">
+                        <div className="m-itemtitle">
+                          <span className="m-itemicon">
+                            <MIcon name={item.categoryName === 'خاتم' ? 'ring' : 'gem'} />
+                          </span>
+                          <div>
+                            <h2>{item.categoryName} · عيار {item.karat}</h2>
+                            <span className="m-muted m-mono">{code}</span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="m-remove"
+                          disabled={editLock}
+                          onClick={() => removeLine(line.uid)}
+                          aria-label={`إزالة ${code}`}
+                        >
+                          <MIcon name="trash" />
+                        </button>
+                      </div>
+
+                      <div className="m-facts">
+                        <div>
+                          <span className="m-muted">الوزن الإجمالي</span>
+                          <b><bdi className="m-mono">{fmtWeight(item.grossMg)}</bdi> <span className="m-unit">غم</span></b>
+                        </div>
+                        <div>
+                          <span className="m-muted">الذهب الصافي</span>
+                          <b><bdi className="m-mono">{fmtWeight(item.netMg)}</bdi> <span className="m-unit">غم</span></b>
+                        </div>
+                        <div>
+                          <span className="m-muted">الأحجار والأجزاء</span>
+                          <b><bdi className="m-mono">{fmtWeight(item.otherMg)}</bdi> <span className="m-unit">غم</span></b>
+                        </div>
+                        <div>
+                          <span className="m-muted">الحالة</span>
+                          <b>{item.available ? 'متاحة' : 'غير متاحة'}</b>
+                        </div>
+                      </div>
+
+                      <label htmlFor={`m-price-${index}`} style={{ fontSize: 12, fontWeight: 700 }}>
+                        سعر بيع القطعة
+                      </label>
+                      <div className="m-price">
+                        <span className="m-unit">د.ع</span>
+                        <input
+                          id={`m-price-${index}`}
+                          ref={node => {
+                            if (node) priceRefs.current.set(line.uid, node)
+                            else priceRefs.current.delete(line.uid)
+                          }}
+                          inputMode="numeric"
+                          autoComplete="off"
+                          placeholder="0"
+                          disabled={editLock}
+                          value={displayVal}
+                          aria-label={`سعر بيع ${item.categoryName} ${code}`}
+                          onFocus={() => setEditingUid(line.uid)}
+                          onBlur={() => setEditingUid(cur => (cur === line.uid ? null : cur))}
+                          onChange={e => updatePrice(line.uid, e.target.value)}
+                        />
+                      </div>
+                    </article>
+                  )
+                })
+              ) : (
+                <div className="m-card m-empty">
+                  <MIcon name="scan" />
+                  <h2>لم تُضف قطع بعد</h2>
+                  <p>امسح باركود القطعة لبدء البيع.</p>
+                </div>
+              )}
+
+              <div style={{ marginTop: 12 }}>
+                <button
+                  type="button"
+                  className="m-secondary"
+                  disabled={editLock}
+                  onClick={() => { setScanError(''); setCameraActive(true); setPage('scan') }}
+                >
+                  <MIcon name="plus" />
+                  {cart.length ? 'مسح قطعة أخرى' : 'مسح قطعة للبيع'}
+                </button>
+              </div>
+            </>
+          ) : null}
+
+          {page === 'history' ? (
+            <>
+              <div className="m-intro">
+                <div>
+                  <p className="m-muted">سجل البائع</p>
+                  <h1>مبيعاتي</h1>
+                </div>
+                <button
+                  type="button"
+                  className="m-badge"
+                  onClick={() => setHistoryScope(s => (s === 'today' ? 'all' : 'today'))}
+                >
+                  {historyScope === 'today' ? 'اليوم' : 'الكل'}
+                </button>
+              </div>
+
+              <div className="m-card">
+                <div className="m-muted">إجمالي المبيعات ({historyScope === 'today' ? 'اليوم' : 'الأخيرة'})</div>
+                <div style={{ fontSize: 28, fontWeight: 700, margin: '6px 0' }}>
+                  <bdi className="m-mono">{fmtIqd(historyTotalIqd, false)}</bdi>{' '}
+                  <span className="m-unit">د.ع</span>
+                </div>
+                <div className="m-row m-muted">
+                  <span>{activeShownHistory.length} عملية</span>
+                  <span>{historyPieces} قطعة</span>
+                  <span><bdi className="m-mono">{fmtWeight(historyWeightMg)}</bdi> غم</span>
+                </div>
+              </div>
+
+              <section className="m-section">
+                <div className="m-sectionhead">
+                  <h2>العمليات المكتملة</h2>
+                  <button type="button" className="m-link" onClick={loadSales}>تحديث</button>
+                </div>
+                {salesLoading && !sales.length ? (
+                  <div className="m-card m-muted">جارٍ التحميل…</div>
+                ) : salesError ? (
+                  <div className="m-alert is-error">{salesError}</div>
+                ) : shownHistory.length ? (
+                  <div className="m-card m-list">
+                    {shownHistory.map(renderSaleRow)}
+                  </div>
+                ) : (
+                  <div className="m-card m-empty">
+                    <MIcon name="history" />
+                    <p>لا توجد عمليات بيع مسجّلة</p>
+                  </div>
+                )}
+              </section>
+            </>
+          ) : null}
+        </main>
+
+        {page === 'sale' ? (
+          <div className="m-checkout">
+            {!online ? (
+              <div className="m-alert is-error" style={{ marginTop: 0 }}>
+                لا اتصال بحاسوب المحل · السلة مسودة مؤقتة ولن يُعتمد البيع تلقائياً
+              </div>
+            ) : null}
+            {phase === 'pending' ? (
+              <div className="m-alert" style={{ marginTop: 0 }}>
+                لم يصل تأكيد الحاسوب. أعد المحاولة بنفس المفتاح — لن يتكرر البيع.
+              </div>
+            ) : null}
+            {postError ? (
+              <div className="m-alert is-error" style={{ marginTop: 0 }} role="alert">{postError}</div>
+            ) : null}
+
+            <div className="m-row">
+              <div>
+                <span className="m-muted">
+                  {missingPrices && cart.length ? `بانتظار السعر · ${missingPrices} قطعة` : 'إجمالي البيع'}
+                </span>
+                <div className="m-total">
+                  <bdi className="m-mono">{fmtIqd(Number.isSafeInteger(totalIqd) ? totalIqd : 0, false)}</bdi>{' '}
+                  <span className="m-unit">د.ع</span>
+                </div>
+              </div>
+              <div style={{ textAlign: 'left' }}>
+                <div className="m-muted">الوزن الإجمالي</div>
+                <b><bdi className="m-mono">{fmtWeight(totalWeightMg)}</bdi> <span className="m-unit">غم</span></b>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="m-primary"
+              onClick={handleCheckoutPress}
+              disabled={busy || (!online && phase !== 'pending') || (phase !== 'pending' && !allPriced)}
+            >
+              <MIcon name="check" />
+              {phase === 'posting'
+                ? 'جارٍ اعتماد البيع…'
+                : phase === 'verifying'
+                  ? 'جارٍ التحقق…'
+                  : phase === 'pending'
+                    ? 'إعادة محاولة الاعتماد'
+                    : 'إتمام البيع'}
+            </button>
+          </div>
+        ) : null}
+
+        {page !== 'scan' ? (
+          <nav className="m-nav" aria-label="التنقل">
+            <button type="button" className={page === 'home' ? 'is-active' : ''} onClick={() => setPage('home')}>
+              <MIcon name="home" />
+              الرئيسية
+            </button>
+            <button
+              type="button"
+              className={page === 'sale' ? 'is-active' : ''}
+              onClick={() => {
+                if (cart.length) setPage('sale')
+                else { setScanError(''); setCameraActive(true); setPage('scan') }
+              }}
+            >
+              <span className="m-scanicon"><MIcon name="scan" /></span>
+              البيع{cart.length ? ` · ${cart.length}` : ''}
+            </button>
+            <button type="button" className={page === 'history' ? 'is-active' : ''} onClick={() => setPage('history')}>
+              <MIcon name="history" />
+              مبيعاتي
+            </button>
+          </nav>
+        ) : null}
+
+        {toastMsg ? (
+          <div className="m-toast" role="status">{toastMsg}</div>
+        ) : null}
+
+        {sheet ? (
+          <div
+            className="m-modalback"
+            onClick={e => {
+              if (e.target === e.currentTarget && !busy) setSheet(null)
+            }}
+          >
+            <section className="m-sheet" role="dialog" aria-modal="true">
+              <div className="m-handle" />
+
+              {sheet.type === 'account' ? (
+                <>
+                  <h1>حساب البائع</h1>
+                  <p className="m-muted" style={{ marginTop: 4 }}>
+                    {sellerName} · {session.shopName || 'محل الصياغة'} · {businessDate}
+                  </p>
+                  <div className="m-stack">
+                    <button type="button" className="m-secondary" onClick={doLock}>
+                      <MIcon name="lock" />
+                      قفل الشاشة
+                    </button>
+                    <button type="button" className="m-dangerbtn" onClick={doLogout}>
+                      <MIcon name="logout" />
+                      تسجيل الخروج
+                    </button>
+                    <button type="button" className="m-secondary" onClick={() => setSheet(null)}>
+                      إغلاق
+                    </button>
+                  </div>
+                </>
+              ) : null}
+
+              {sheet.type === 'review' ? (
+                <>
+                  <h1>تأكيد البيع</h1>
+                  <p className="m-muted" style={{ marginTop: 4 }}>راجع الإجمالي قبل تسجيل العملية.</p>
+                  <div className="m-card m-section" style={{ marginTop: 14 }}>
+                    <div className="m-row">
+                      <span>القطع</span>
+                      <b className="m-mono">{cart.length}</b>
+                    </div>
+                    <div className="m-row" style={{ marginTop: 8 }}>
+                      <span>الوزن الإجمالي</span>
+                      <b><bdi className="m-mono">{fmtWeight(totalWeightMg)}</bdi> <span className="m-unit">غم</span></b>
+                    </div>
+                    <div className="m-row" style={{ borderTop: '1px solid var(--m-line)', paddingTop: 12, marginTop: 12 }}>
+                      <span>سعر البيع</span>
+                      <b style={{ fontSize: 21 }}>
+                        <bdi className="m-mono">{fmtIqd(totalIqd, false)}</bdi> <span className="m-unit">د.ع</span>
+                      </b>
+                    </div>
+                  </div>
+                  <div className="m-stack">
+                    <button type="button" className="m-primary" disabled={busy} onClick={postSale}>
+                      <MIcon name="check" />
+                      {busy ? 'جارٍ الاعتماد…' : 'تأكيد وتسجيل البيع'}
+                    </button>
+                    <button type="button" className="m-secondary" disabled={busy} onClick={() => setSheet(null)}>
+                      العودة للتعديل
+                    </button>
+                  </div>
+                </>
+              ) : null}
+
+              {sheet.type === 'success' && sheet.sale ? (
+                <>
+                  <div className="m-success">
+                    <div className="m-check"><MIcon name="check" /></div>
+                    <h1>تم تسجيل البيع</h1>
+                    <p className="m-muted">
+                      عملية <bdi className="m-mono">#{sheet.sale.number}</bdi> · {sheet.sale.count || sheet.sale.items?.length || 0} قطعة
+                    </p>
+                    <b style={{ fontSize: 26 }}>
+                      <bdi className="m-mono">{fmtIqd(sheet.sale.totalIqd, false)}</bdi> <span className="m-unit">د.ع</span>
+                    </b>
+                  </div>
+                  <div className="m-stack">
+                    <button
+                      type="button"
+                      className="m-primary"
+                      onClick={() => {
+                        setSheet(null)
+                        setScanError('')
+                        setCameraActive(true)
+                        setPage('scan')
+                      }}
+                    >
+                      <MIcon name="scan" />
+                      عملية بيع جديدة
+                    </button>
+                    <button
+                      type="button"
+                      className="m-secondary"
+                      onClick={() => openSaleDetail(sheet.sale)}
+                    >
+                      عرض تفاصيل البيع
+                    </button>
+                    <button
+                      type="button"
+                      className="m-secondary"
+                      onClick={() => { setSheet(null); setPage('home') }}
+                    >
+                      الرئيسية
+                    </button>
+                  </div>
+                </>
+              ) : null}
+
+              {sheet.type === 'detail' && sheet.sale ? (
+                <>
+                  <div className="m-row">
+                    <h1>بيع <bdi className="m-mono">#{sheet.sale.number}</bdi></h1>
+                    <span className="m-badge">{sheet.sale.reversed ? 'معكوسة' : 'مكتملة'}</span>
+                  </div>
+                  <p className="m-muted" style={{ marginTop: 4 }}>
+                    <bdi className="m-mono">{fmtTime(sheet.sale.postedAt || sheet.sale.createdAt)}</bdi> · {sheet.sale.sellerName || sellerName}
+                  </p>
+                  <div className="m-section m-card m-list" style={{ marginTop: 14 }}>
+                    {(sheet.sale.items || []).map((item, idx) => (
+                      <div key={item.operationItemId || item.itemId || idx} className="m-listrow">
+                        <div>
+                          <h3>{item.categoryName} · عيار {item.karat}</h3>
+                          <span className="m-muted m-mono">{item.barcode || item.itemCode}</span>
+                          <div className="m-muted">
+                            <bdi className="m-mono">{fmtWeight(item.netMg)}</bdi> <span className="m-unit">غم</span>
+                          </div>
+                        </div>
+                        <b>
+                          <bdi className="m-mono">{fmtIqd(item.finalIqd, false)}</bdi> <span className="m-unit">د.ع</span>
+                        </b>
+                      </div>
+                    ))}
+                    {sheet.loading ? <div className="m-listrow m-muted">جارٍ تحميل التفاصيل…</div> : null}
+                  </div>
+                  <div className="m-row m-section" style={{ marginTop: 16 }}>
+                    <h2>الإجمالي</h2>
+                    <b style={{ fontSize: 20 }}>
+                      <bdi className="m-mono">{fmtIqd(sheet.sale.totalIqd, false)}</bdi> <span className="m-unit">د.ع</span>
+                    </b>
+                  </div>
+                  <div className="m-stack">
+                    <button type="button" className="m-secondary" onClick={() => setSheet(null)}>
+                      إغلاق
+                    </button>
+                  </div>
+                </>
+              ) : null}
+            </section>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,22 @@
+{
+  "name": "tooling",
+  "version": "1.0.0",
+  "description": "Siyagha web build tools",
+  "main": "index.js",
+  "scripts": {
+    "test": "vitest run --root .. tests"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "overrides": {
+    "source-map-js": "1.2.1"
+  },
+  "dependencies": {
+    "node-forge": "1.4.5",
+    "pngjs": "7.0.0",
+    "vitest": "4.0.18"
+  },
+  "private": true
+}

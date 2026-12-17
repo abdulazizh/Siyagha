@@ -1,0 +1,134 @@
+/* Sales tokens and component rules from prototype V0.7. */
+.sales-v07 { --line:#dce4e2; --paper:#f4f6f5; --soft:#edf4f2; --muted:#526b6b; --gold:#c6a46a; --focus:#8b6b35; --digits:"Segoe UI",Arial,sans-serif; direction:rtl; font:400 14px/1.6 var(--font-ui); font-variant-numeric:tabular-nums; }
+:root[data-theme="dark"] .sales-v07 { --line:#365256; --paper:#132427; --soft:#294449; --muted:#a4b9b7; --focus:#e5be7b; }
+.sales-v07 :is(input,button) {font-family:inherit;color:inherit}
+.sales-v07 .panel {border-color:var(--line)}
+.sales-v07 :is(.item-code .code,.sale-item .num,.sale-total .num,.sale-weight .num) {font-family:var(--digits)}
+.sales-v07 .sale-total {display:block}
+.sales-v07 .sale-total>.between span {color:inherit}
+.sales-v07 .sale-total strong {letter-spacing:normal}
+.sales-v07 .price-cell input {width:100%;border-radius:6px}
+.sales-v07 .sale-remove {color:var(--error)}
+.sales-v07 .sale-remove .icon {width:18px;height:18px}
+.sales-v07 .sale-scan .btn-primary,.sales-v07 .finish-sale {color:#fff;background:#142e33;border-color:#142e33}
+.sales-v07 .sale-scan .btn-secondary {background:var(--surface);border-color:var(--line)}
+.sales-v07 .tab {font-size:14px;padding:8px 0;font-weight:500;color:var(--muted)}
+.sales-v07 .tab.is-active {border-color:var(--gold);font-weight:600;color:var(--ink)}
+.sales-v07 .scan-box input {width:100%}
+
+.sales-v07 .sale-weight { display:flex; align-items:baseline; gap:16px; margin-top:4px; }
+.sales-v07 .sale-weight .num { font-size:20px; }
+.sales-v07 .sale-weight > span:last-child { color:var(--ink); }
+.sales-v07 .pos7{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,28%);gap:18px;align-items:start}
+.sales-v07 .pos7 form input{flex:1;min-width:120px}
+.sales-v07 .pos7 form button{white-space:nowrap}
+.sales-v07 .pos7 .stack{min-width:0}
+.sales-v07 .pos7 .line7{display:grid;grid-template-columns:1fr 1fr minmax(135px,1.25fr) 38px;align-items:center;gap:16px;padding:14px 18px}
+.sales-v07 #saleSummary .medium{overflow-wrap:anywhere;font-size:24px}
+@media (max-width:960px) {.sales-v07 .pos7{grid-template-columns:1fr} }
+@media (max-width:630px) {
+.sales-v07 .pos7 form{flex-wrap:wrap} }
+@media (max-width:630px) {.sales-v07 .pos7 form input{flex-basis:100%} }
+@media (max-width:630px) {.sales-v07 .pos7 form button{flex-grow:1;justify-content:center} }
+@media (max-width:630px) {
+.sales-v07 .pos7 .line7{grid-template-columns:1fr 1fr 36px;padding:12px;gap:10px} }
+.sales-v07 .sale-head, .sales-v07 .sale-scan, .sales-v07 .scan-box, .sales-v07 .finish-sale{display:flex;align-items:center}
+.sales-v07 .sale-head{justify-content:space-between;gap:10px;margin:0 0 18px;flex-wrap:wrap}
+.sales-v07 .sale-head .page-head, .sales-v07 .sale-head .tabs{margin:0}
+.sales-v07 .sale-head .tabs{border:0}
+.sales-v07 .sale-head .page-head h1{font-size:24px}
+.sales-v07 .pos7{grid-template-columns:minmax(0,1fr) minmax(290px,29%);gap:20px}
+.sales-v07 .pos-left{display:grid;gap:16px;min-width:0}
+.sales-v07 .sale-scan{gap:10px;padding:16px}
+.sales-v07 .scan-box{flex:1;border:1.5px solid var(--line);border-radius:8px;color:var(--muted);background:var(--paper);min-width:0;padding:0 14px;gap:10px}
+.sales-v07 .scan-box .icon{width:24px;height:24px;flex:none}
+.sales-v07 .scan-box:focus-within{background:var(--surface);border-color:#227064;box-shadow:0 0 0 3px #22706416;color:var(--ink)}
+.sales-v07 .pos7 .scan-box input{border:none;background:transparent;padding:0;min-width:0;outline:0;box-shadow:none;height:48px;text-align:right;font-size:18px;font-weight:600}
+.sales-v07 .scan-box input::placeholder{font-size:15px;font-weight:400}
+.sales-v07 .sale-scan button{min-height:48px;border-radius:8px;padding-inline:16px}
+.sales-v07 .sale-empty{display:grid;place-items:center;gap:8px;text-align:center;padding:66px 12px}
+.sales-v07 .sale-empty>.icon{width:44px;height:44px;color:var(--muted);margin-bottom:8px;stroke-width:1.4}
+.sales-v07 .sale-empty h2{font-size:18px}
+.sales-v07 .sale-empty p{margin:0;color:var(--muted);font-size:14px}
+.sales-v07 .sale-row{display:grid;grid-template-columns:minmax(95px,1.3fr) .55fr .85fr minmax(145px,1.35fr) 34px;align-items:center;gap:12px;padding:13px 20px}
+.sales-v07 .sale-row+.sale-row{border-top:1px solid var(--line)}
+.sales-v07 .sale-titles>span:nth-child(2), .sales-v07 .sale-titles>span:nth-child(3), .sales-v07 .sale-item>span, .sales-v07 .sale-item>bdi{text-align:center}
+.sales-v07 .sale-list, .sales-v07 #saleSummary{overflow:hidden}
+.sales-v07 .sale-titles{background:var(--soft);font-size:13px;color:var(--muted);padding-block:11px}
+.sales-v07 .sale-item:focus-within{background:color-mix(in srgb,var(--soft) 50%,var(--surface));box-shadow:inset -3px 0 var(--gold)}
+.sales-v07 .sale-item small{display:none}
+.sales-v07 .sale-item>.num, .sales-v07 .item-code strong{font-size:16px}
+.sales-v07 .item-code{display:grid;gap:1px;min-width:0}
+.sales-v07 .item-code bdi{font-size:12px;color:var(--muted);overflow-wrap:anywhere;text-align:right}
+.sales-v07 .price-cell{position:relative;min-width:0}
+.sales-v07 .price-cell input{height:46px;border:1px solid var(--line);text-align:right;padding:6px 10px 6px 42px;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;background:var(--surface)}
+.sales-v07 .price-cell input:focus{outline:2px solid var(--focus);outline-offset:1px}
+.sales-v07 .price-cell input::placeholder{font-size:13px;font-weight:400}
+.sales-v07 .price-cell span{position:absolute;left:10px;top:12px;color:var(--muted);font-size:13px}
+.sales-v07 #saleSummary{position:sticky;top:76px;border-radius:12px}
+.sales-v07 .sale-total{background:#164346;color:white;padding:20px 22px}
+.sales-v07 .sale-total>.between{color:#dbe9e5}
+.sales-v07 .sale-total>strong{display:block;margin-top:15px}
+.sales-v07 .sale-total .measure{font-size:16px;color:#ebcd90;white-space:normal;overflow-wrap:anywhere}
+.sales-v07 .sale-total .measure .num{font-size:32px;line-height:1.35;color:white;font-weight:600}
+.sales-v07 .bill-inner{padding:18px 20px;display:grid;gap:14px}
+.sales-v07 .sale-weight{font-size:16px}
+.sales-v07 .sale-grade{color:var(--muted);font-size:14px}
+.sales-v07 .price-note{font-size:13px;color:var(--focus)}
+.sales-v07 .finish-sale{justify-content:center;gap:8px;min-height:48px;font-size:16px;width:100%;margin-top:4px}
+.sales-v07 .finish-sale kbd{margin-inline-start:auto;color:inherit;background:transparent;border:1px solid currentColor;opacity:.8;font-size:11px}
+.sales-v07 .bill-inner .btn-ghost{font-size:13px;padding:3px}
+@media (max-width:1140px) {
+ .sales-v07 .pos7{grid-template-columns:minmax(0,1fr) 265px;gap:12px} }
+@media (max-width:1140px) {
+ .sales-v07 .sale-scan{padding:12px;gap:7px} }
+@media (max-width:1140px) {
+ .sales-v07 .scan-box kbd, .sales-v07 .sale-scan button .icon{display:none} }
+@media (max-width:1140px) {
+ .sales-v07 .sale-scan button{padding-inline:12px} }
+@media (max-width:1140px) {
+ .sales-v07 .sale-row{padding:12px;gap:8px} }
+@media (max-width:950px) {
+ .sales-v07 .pos7{grid-template-columns:1fr} }
+@media (max-width:950px) {
+ .sales-v07 #saleSummary{position:static} }
+@media (max-width:950px) {
+ .sales-v07 .sale-empty{padding:32px 12px} }
+@media (max-width:650px) {
+ .sales-v07 .sale-head{margin-bottom:12px} }
+@media (max-width:650px) {
+ .sales-v07 .sale-head .page-head h1{font-size:20px} }
+@media (max-width:650px) {
+ .sales-v07 .sale-scan{flex-wrap:wrap} }
+@media (max-width:650px) {
+ .sales-v07 .sale-scan .scan-box{flex-basis:100%} }
+@media (max-width:650px) {
+ .sales-v07 .sale-scan button{flex:1;min-height:38px;justify-content:center} }
+@media (max-width:650px) {
+ .sales-v07 .sale-titles{display:none} }
+@media (max-width:650px) {
+ .sales-v07 .sale-row{grid-template-columns:1fr auto auto 30px;gap:10px} }
+@media (max-width:650px) {
+ .sales-v07 .sale-item small{display:inline} }
+@media (max-width:650px) {
+ .sales-v07 .price-cell{grid-area:2/1/3/5} }
+@media (max-width:650px) {
+ .sales-v07 .sale-item .item-code{gap:0} }
+@media (max-width:650px) {
+ .sales-v07 .sale-total{padding:14px} }
+@media (max-width:650px) {
+ .sales-v07 .sale-total>strong{margin-top:6px} }
+@media (max-width:650px) {
+ .sales-v07 .sale-total .measure .num{font-size:26px} }
+@media (max-width:650px) {
+ .sales-v07 .bill-inner{padding:14px;gap:10px} }
+@media (max-width:650px) {
+ .sales-v07 .pos-left{gap:12px} }
+@media (max-width:650px) {
+ .sales-v07 .sale-empty{padding:24px 10px} }
+@media (max-width:650px) {
+ .sales-v07 .sale-empty h2{font-size:16px} }
+@media (max-width:650px) {
+ .sales-v07 .sale-empty p{font-size:13px} }
+@media (max-width:650px) {
+ .sales-v07 .finish-sale kbd{display:none} }
