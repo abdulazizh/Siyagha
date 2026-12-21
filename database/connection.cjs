@@ -317,7 +317,7 @@ async function openDatabase({ file, key, create = true, migrate = true }) {
   } catch (error) {
     await db.close().catch(() => {})
     if (error instanceof AppError) throw error
-    throw new AppError('DB_UNAVAILABLE', 'تعذّرت تجهيز قاعدة البيانات.', { cause: error })
+    throw new AppError('DB_UNAVAILABLE', 'تعذّر تجهيز قاعدة البيانات.', { cause: error })
   }
 }
 
