@@ -15,7 +15,7 @@ const { exportRows, csvText, xlsxBuffer, pdfHtml } = require('../infrastructure/
 const { spawnSync } = require('node:child_process')
 const { AsyncLocalStorage } = require('node:async_hooks')
 const winShell=path.join(process.env.SystemRoot || 'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe')
-function powershell(script,input=''){
+function powershell(script,input='){
   const command="$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; "+script
   const result=spawnSync(winShell,['-NoProfile','-NonInteractive','-STA','-Command',command],
     {input,encoding:'utf8',windowsHide:true,timeout:120000})
@@ -303,6 +303,10 @@ channel('suppliers:save', { mutates: true }, async ({ input, actor }) => host.ap
 channel('suppliers:set-active', { mutates: true }, async ({ input, actor }) => host.app.suppliers.setActive(actor, input || {}))
 channel('suppliers:statement', {}, async ({ input, actor }) => host.app.suppliers.statement(actor, input || {}))
 channel('suppliers:opening', { mutates: true }, async ({ input, actor }) => host.app.suppliers.opening(actor, input || {}))
+channel('customers:list', {}, async ({ input, actor }) => host.app.customers.list(actor, input || {}))
+channel('customers:save', { mutates: true }, async ({ input, actor }) => host.app.customers.save(actor, input || {}))
+channel('customers:set-active', { mutates: true }, async ({ input, actor }) => host.app.customers.setActive(actor, input || {}))
+channel('customers:history', {}, async ({ input, actor }) => host.app.customers.history(actor, input || {}))
 channel('settlements:preview', {}, async ({ input, actor }) => host.app.settlements.preview(actor, input || {}))
 channel('settlements:post', { mutates: true }, async ({ input, actor }) => host.app.settlements.post(actor, input || {}))
 channel('returns:candidates', {}, async ({ input, actor }) => host.app.returns.candidates(actor, input || {}))
@@ -712,7 +716,7 @@ function invoke(id,name,input={}){
     const actor=def.public?null:await requireActor()
     if(state.mobile&&actor&&(!isSeller(actor)||actor.id!==device.id)){clearSession();fail('AUTH_REQUIRED','حساب البائع مطلوب')}
     const data=await def.run({input,actor})
-    if(state.mobile&&data?.actor&&(!isSeller(data.actor)||data.actor.id!==device.id)){clearSession();fail('FORBIDDEN','استخدم حساب البائع')}
+    if(state.mobile&&data?.actor&&(!isSeller(data.actor)||data.actor.id!==device.id)){clearSession();fail('AUTH_REQUIRED','استخدم حساب البائع')}
     if(state.mobile&&name==='auth:session')data.pairedUsername=device.username
     if(state.mobile&&name==='auth:session'&&data?.setupRequired)fail('FORBIDDEN','أكمل إعداد المحل من الحاسوب')
     if((def.mutates||['auth:setup','auth:change-password','backup:set-external-dir','backup:clear-external-dir'].includes(name))&&data!=null)dirty=true
