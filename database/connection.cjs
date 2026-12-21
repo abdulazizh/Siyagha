@@ -243,7 +243,7 @@ async function migrateCustomers(db, now) {
     if (!block) throw new AppError('DB_UNAVAILABLE', 'تعذّر ترحيل قاعدة البيانات (جدول customers)')
     await q.exec(block)
     await q.exec('CREATE INDEX IF NOT EXISTS idx_customers_name ON customers(name)')
-    q.exec('CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone)')
+    await q.exec('CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone)')
     await q.exec('ALTER TABLE sale_details ADD COLUMN customer_id TEXT REFERENCES customers(id) ON DELETE RESTRICT')
     await q.run('INSERT INTO schema_migrations(version, applied_at, checksum) VALUES (?,?,?)', [4, now, 'customers'])
   })
