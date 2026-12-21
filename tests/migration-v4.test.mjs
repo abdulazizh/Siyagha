@@ -38,8 +38,7 @@ describe('database migration v3 -> v4 (customers)', () => {
         seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
         currency_code TEXT NOT NULL DEFAULT 'IQD' REFERENCES currencies(code),
         total_iqd INTEGER NOT NULL CHECK (total_iqd > 0),
-        notes TEXT)`,
-    )
+        notes TEXT)`)
     await db.iface.exec('INSERT INTO sale_details__v3 SELECT operation_id, seller_id, currency_code, total_iqd, notes FROM sale_details')
     await db.iface.exec('DROP TABLE sale_details')
     await db.iface.exec('ALTER TABLE sale_details__v3 RENAME TO sale_details')
