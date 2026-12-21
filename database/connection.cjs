@@ -10,7 +10,7 @@ const { normalizeSpec } = require('../core/invoice.cjs')
 
 const rawKey = key => {
   assert(Buffer.isBuffer(key) && key.length === 32, 'Database key must be 32 bytes')
-  return '"x\'' + key.toString('hex') + '\"'
+  return '"x\'' + key.toString('hex') + '\'"'
 }
 
 function call(handle, method, ...args) {
@@ -243,7 +243,7 @@ async function migrateCustomers(db, now) {
     if (!block) throw new AppError('DB_UNAVAILABLE', 'تعذّر ترحيل قاعدة البيانات (جدول customers)')
     await q.exec(block)
     await q.exec('CREATE INDEX IF NOT EXISTS idx_customers_name ON customers(name)')
-    await q.exec('CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone)')
+    q.exec('CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone)')
     await q.exec('ALTER TABLE sale_details ADD COLUMN customer_id TEXT REFERENCES customers(id) ON DELETE RESTRICT')
     await q.run('INSERT INTO schema_migrations(version, applied_at, checksum) VALUES (?,?,?)', [4, now, 'customers'])
   })
