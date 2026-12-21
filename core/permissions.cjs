@@ -17,6 +17,8 @@ const PERMISSIONS = [
   { code: 'melt.post', name: 'اعتماد الصهر والفقد', group: 'مخزون' },
   { code: 'suppliers.view', name: 'عرض ديون الموردين والأجور', group: 'موردون' },
   { code: 'suppliers.manage', name: 'إدارة ملفات الموردين', group: 'موردون' },
+  { code: 'customers.view', name: 'عرض ملفات الزبائن وسجل مشترياتهم', group: 'زبائن' },
+  { code: 'customers.manage', name: 'إدارة ملفات الزبائن', group: 'زبائن' },
   { code: 'settlement.post', name: 'تسديد حساب المورد', group: 'موردون' },
   { code: 'operations.reverse', name: 'عكس قيد خاطئ', group: 'إدارة' },
   { code: 'adjustment.post', name: 'اعتماد التسويات والأرصدة الافتتاحية', group: 'إدارة' },

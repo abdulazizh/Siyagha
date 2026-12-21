@@ -45,6 +45,12 @@
     "statement": "suppliers:statement",
     "opening": "suppliers:opening"
   },
+  "customers": {
+    "list": "customers:list",
+    "save": "customers:save",
+    "setActive": "customers:set-active",
+    "history": "customers:history"
+  },
   "settlements": {
     "preview": "settlements:preview",
     "post": "settlements:post"
