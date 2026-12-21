@@ -1,6 +1,6 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ipc, fmtWeight, fmtIqd, newKey, isPrivate, cleanIqdInput } from '../lib/api'
+import { ipc, fmtWeight, fmtIqd, newKey, isPrivate, cleanIqdInput, anyPerm } from '../lib/api'
 import { PageHeader, EmptyState, InlineError, Modal, PriceInput, useToast } from '../lib/ui'
 import Icon from '../lib/icons'
 
@@ -27,10 +27,17 @@ function loadDraft(actorId) {
   return null
 }
 
+// The customer picker talks to the registry channel; sellers reach it with
+// sales.create, registry staff with customers.view / customers.manage.
+const CUSTOMER_PICKER_PERMS = ['sales.create', 'customers.view', 'customers.manage']
+
 export default function POS({ actor, params, navigate, embedded }) {
   const toast = useToast()
   const restored = useRef(loadDraft(actor.id)).current
   const [lines, setLines] = useState(restored?.lines || [])
+  const [customer, setCustomer] = useState(restored?.customer || null)
+  const [customerOpen, setCustomerOpen] = useState(false)
+  const canPickCustomer = anyPerm(actor, ...CUSTOMER_PICKER_PERMS)
   const [manual,setManual]=useState(false)
   const [mobile,setMobile]=useState(false)
   useEffect(()=>setMobile(location.protocol==='https:'),[])
@@ -68,10 +75,10 @@ export default function POS({ actor, params, navigate, embedded }) {
   useEffect(() => {
     try {
       if (location.protocol==='https:')return
-      if (lines.length) sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ actorId:actor.id, lines, focusKey, reviewMode, key: keyRef.current }))
+      if (lines.length) sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ actorId:actor.id, lines, focusKey, reviewMode, customer, key: keyRef.current }))
       else sessionStorage.removeItem(DRAFT_KEY)
     } catch { /* ignore */ }
-  }, [lines, focusKey, reviewMode])
+  }, [lines, focusKey, reviewMode, customer])
 
   useEffect(() => { scanRef.current?.focus() }, [])
 
@@ -228,7 +235,7 @@ export default function POS({ actor, params, navigate, embedded }) {
   }
 
   function succeedSale(res) {
-    setLines([]); setFocusKey(null); setReviewOpen(false)
+    setLines([]); setFocusKey(null); setReviewOpen(false); setCustomer(null)
     sessionStorage.removeItem(DRAFT_KEY)
     keyRef.current = newKey()
     pendingAttempt = null
@@ -265,7 +272,7 @@ export default function POS({ actor, params, navigate, embedded }) {
     const payload = lines.map(line => ({ itemId: line.item.itemId, finalIqd: Number(line.finalIqd), version: line.item.version }))
     pendingAttempt = { key }
     try {
-      const res = await ipc('sales', 'post', { key, lines: payload })
+      const res = await ipc('sales', 'post', { key, lines: payload, customerId: customer?.id || undefined })
       succeedSale(res)
     } catch (e) {
       setReviewOpen(false)
@@ -389,6 +396,31 @@ export default function POS({ actor, params, navigate, embedded }) {
           </section>
         </div>
         <aside className="pos-summary stack">
+          {canPickCustomer ? (
+            <section className="panel" style={{ padding: '10px 12px' }}>
+              <div className="row-between" style={{ marginBottom: customer ? 6 : 0 }}>
+                <span className="muted small">الزبون (اختياري)</span>
+                {customer ? (
+                  <button type="button" className="icon-btn" aria-label="إزالة الزبون من الفاتورة" title="إزالة الزبون" disabled={editLock} onClick={() => setCustomer(null)}>
+                    <Icon name="close" />
+                  </button>
+                ) : null}
+              </div>
+              {customer ? (
+                <button type="button" className="btn btn-secondary" style={{ width: '100%', justifyContent: 'space-between' }} disabled={editLock} onClick={() => setCustomerOpen(true)}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <strong>{customer.name}</strong>
+                    {customer.phone ? <span className="muted small"> · {customer.phone}</span> : null}
+                  </span>
+                  <span className="code-chip">{customer.code}</span>
+                </button>
+              ) : (
+                <button type="button" className="btn btn-secondary" style={{ width: '100%' }} disabled={editLock} onClick={() => setCustomerOpen(true)}>
+                  <Icon name="user" className="icon-sm" /> إضافة زبون للفاتورة
+                </button>
+              )}
+            </section>
+          ) : null}
           <section className="panel" id="saleSummary" aria-live="polite">
             <div className="sale-total">
               <div className="between">
@@ -473,7 +505,113 @@ export default function POS({ actor, params, navigate, embedded }) {
             <tfoot><tr><td colSpan={4}>الإجمالي ({lines.length} قطعة)</td><td className="num">{fmtIqd(totalIqd)}</td></tr></tfoot>
           </table>
         </div>
+        {customer ? (
+          <div className="muted" style={{ marginTop: 10 }}>
+            الزبون: <strong>{customer.name}</strong>{customer.phone ? ' · ' + customer.phone : ''} · <span className="code-chip">{customer.code}</span>
+          </div>
+        ) : null}
       </Modal>
+
+      {canPickCustomer ? (
+        <CustomerPickerModal
+          open={customerOpen}
+          disabled={editLock}
+          onClose={() => setCustomerOpen(false)}
+          onPick={picked => { setCustomer(picked); setCustomerOpen(false); resetKey(); focusScan() }}
+          onClear={() => { setCustomer(null); setCustomerOpen(false); resetKey(); focusScan() }}
+          selected={customer}
+        />
+      ) : null}
     </div>
+  )
+}
+
+// Picker + quick registration for the invoice customer. Searching first keeps
+// the registry clean; an exact name+phone duplicate answers with the existing
+// file so the seller just selects it.
+export function CustomerPickerModal({ open, disabled, onClose, onPick, onClear, selected }) {
+  const toast = useToast()
+  const [search, setSearch] = useState('')
+  const [results, setResults] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+  const [newForm, setNewForm] = useState({ name: '', phone: '' })
+  const searchRef = useRef(null)
+
+  useEffect(() => {
+    if (open) {
+      setSearch(''); setResults([]); setError(null)
+      setNewForm({ name: '', phone: '' })
+      setTimeout(() => searchRef.current?.focus(), 0)
+      runSearch('')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  async function runSearch(term) {
+    setLoading(true); setError(null)
+    try {
+      const rows = await ipc('customers', 'list', { search: term || undefined })
+      setResults(rows)
+    } catch (e) { setError(e) } finally { setLoading(false) }
+  }
+
+  async function quickAdd(event) {
+    event?.preventDefault()
+    if (!newForm.name.trim()) { setError({ message: 'اسم الزبون إلزامي' }); return }
+    setError(null)
+    try {
+      const saved = await ipc('customers', 'save', newForm)
+      toast.success(`أُضيف الزبون ${saved.name} (${saved.customerCode})`)
+      onPick({ id: saved.id, name: saved.name, code: saved.customerCode, phone: newForm.phone || '' })
+    } catch (e) {
+      if (e.code === 'DUPLICATE' && e.details?.existingId) {
+        toast.info('هذا الزبون مسجل مسبقاً — اختره من القائمة')
+        await runSearch(newForm.name)
+      } else setError(e)
+    }
+  }
+
+  if (!open) return null
+  return (
+    <Modal
+      open
+      title="زبون الفاتورة"
+      subtitle="ابحث بالاسم أو الهاتف أو سجّل زبوناً جديداً — يبقى الحقل اختيارياً."
+      onClose={onClose}
+      size="md"
+      footer={<>
+        {selected ? <button type="button" className="btn btn-ghost" onClick={onClear} disabled={disabled}>إزالة الزبون من الفاتورة</button> : null}
+        <button type="button" className="btn btn-secondary" onClick={onClose}>إغلاق</button>
+      </>}
+    >
+      <form className="row" onSubmit={event => { event.preventDefault(); runSearch(search) }}>
+        <input
+          ref={searchRef} className="input" style={{ flex: 1 }} placeholder="ابحث بالاسم أو الهاتف"
+          value={search} onChange={e => setSearch(e.target.value)} maxLength={80} disabled={disabled}
+        />
+        <button className="btn btn-primary" type="submit" disabled={disabled || loading}><Icon name="search" className="icon-sm" /> بحث</button>
+      </form>
+      <InlineError error={error} />
+      <div className="stack-sm" style={{ marginTop: 10, maxHeight: 260, overflowY: 'auto' }}>
+        {loading ? <div className="muted small">جارٍ البحث…</div> : !results.length ? (
+          <div className="muted small">{search ? 'لا نتائج — سجّل الزبون أدناه.' : 'لا يوجد زبائن بعد — سجّل أول زبون أدناه.'}</div>
+        ) : results.map(row => (
+          <button key={row.id} type="button" className="btn btn-secondary" style={{ justifyContent: 'space-between' }}
+            disabled={disabled} onClick={() => onPick({ id: row.id, name: row.name, code: row.customerCode, phone: row.phone || '' })}>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}><strong>{row.name}</strong>{row.phone ? <span className="muted small"> · {row.phone}</span> : null}</span>
+            <span className="code-chip">{row.customerCode}</span>
+          </button>
+        ))}
+      </div>
+      <div className="panel pad" style={{ marginTop: 12 }}>
+        <div className="muted small" style={{ marginBottom: 6 }}>تسجيل زبون جديد</div>
+        <form className="row" onSubmit={quickAdd}>
+          <input className="input" placeholder="الاسم" value={newForm.name} onChange={e => setNewForm({ ...newForm, name: e.target.value })} maxLength={100} disabled={disabled} />
+          <input className="input ltr" dir="ltr" placeholder="الهاتف" inputMode="tel" value={newForm.phone} onChange={e => setNewForm({ ...newForm, phone: e.target.value })} maxLength={40} disabled={disabled} />
+          <button className="btn btn-primary" type="submit" disabled={disabled}><Icon name="plus" className="icon-sm" /> إضافة</button>
+        </form>
+      </div>
+    </Modal>
   )
 }
