@@ -128,6 +128,15 @@
     "jobStatus": "labels:job-status",
     "print": "labels:print"
   },
+  "invoices": {
+    "list": "invoices:list",
+    "saveTemplate": "invoices:save-template",
+    "uploadTemplate": "invoices:upload-template",
+    "setDefault": "invoices:set-default",
+    "deleteTemplate": "invoices:delete-template",
+    "render": "invoices:render",
+    "preview": "invoices:preview"
+  },
   "backup": {
     "history": "backup:history",
     "autoStatus": "backup:auto-status",
