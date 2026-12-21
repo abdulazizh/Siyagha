@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { ipc, fmtIqd, fmtDateTime, perm, anyPerm } from '../lib/api'
 import { PageHeader, LoadingState, ErrorState, EmptyState, Modal, StatusPill, Field, InlineError, useAsync, useToast } from '../lib/ui'
 import Icon from '../lib/icons'
+import InvoicePrintModal from '../lib/InvoicePrint'
 
 // The customer registry: files with name/phone/notes, the purchase count from
 // posted sales, and the customer's purchase history. Sellers reach customers
@@ -126,7 +127,7 @@ export default function Customers({ actor, params, navigate }) {
       ) : null}
 
       {historyFor ? (
-        <CustomerHistoryModal customer={historyFor} canManage={canManage} onClose={() => setHistoryFor(null)}
+        <CustomerHistoryModal customer={historyFor} actor={actor} navigate={navigate} onClose={() => setHistoryFor(null)}
           onOpenSale={sale => navigate('sales', { tab: 'history' })} />
       ) : null}
     </div>
@@ -172,8 +173,9 @@ function CustomerFormModal({ initial, onClose, onSaved }) {
   )
 }
 
-function CustomerHistoryModal({ customer, onClose }) {
+function CustomerHistoryModal({ customer, actor, navigate, onClose }) {
   const history = useAsync(() => ipc('customers', 'history', { id: customer.id, pageSize: 100 }), [customer.id])
+  const [printSale, setPrintSale] = useState(null)
   const data = history.data
   const sales = data?.sales || []
 
@@ -190,7 +192,7 @@ function CustomerHistoryModal({ customer, onClose }) {
           </div>
           {!sales.length ? <EmptyState icon={<Icon name="clock" />} title="لا مشتريات مسجلة لهذا الزبون" /> : (
             <div className="table-wrap"><table className="table">
-              <thead><tr><th>رقم البيع</th><th>التاريخ</th><th>البائع</th><th className="num">القطع</th><th className="num">المبلغ</th><th>الحالة</th></tr></thead>
+              <thead><tr><th>رقم البيع</th><th>التاريخ</th><th>البائع</th><th className="num">القطع</th><th className="num">المبلغ</th><th>الحالة</th><th>الفاتورة</th></tr></thead>
               <tbody>
                 {sales.map(sale => (
                   <tr key={sale.operationId}>
@@ -200,6 +202,12 @@ function CustomerHistoryModal({ customer, onClose }) {
                     <td className="num">{sale.pieces}</td>
                     <td className="num cell-main">{fmtIqd(sale.totalIqd)}</td>
                     <td><StatusPill status={sale.reversed ? 'REVERSED' : 'POSTED'}>{sale.reversed ? 'معكوسة' : 'معتمدة'}</StatusPill></td>
+                    <td>
+                      <button type="button" className="icon-btn" title="طباعة فاتورة هذا البيع" aria-label={'طباعة فاتورة البيع ' + sale.number}
+                        onClick={() => setPrintSale({ saleId: sale.operationId, number: sale.number })}>
+                        <Icon name="print" className="icon-sm" />
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -207,6 +215,16 @@ function CustomerHistoryModal({ customer, onClose }) {
           )}
         </>
       )}
+      {printSale ? (
+        <InvoicePrintModal
+          open
+          saleId={printSale.saleId}
+          saleNumber={printSale.number}
+          actor={actor}
+          navigate={navigate}
+          onClose={() => setPrintSale(null)}
+        />
+      ) : null}
     </Modal>
   )
 }

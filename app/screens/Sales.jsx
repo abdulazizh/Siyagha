@@ -4,6 +4,7 @@ import { ipc, fmtWeight, fmtIqd, fmtDateTime, perm } from '../lib/api'
 import { PageHeader, Tabs, LoadingState, ErrorState, EmptyState, Modal, StatusPill, useAsync, useToast } from '../lib/ui'
 import Icon from '../lib/icons'
 import ReversalModal from '../lib/Reversal'
+import InvoicePrintModal from '../lib/InvoicePrint'
 import POS from './POS'
 
 const EMPTY_FILTERS = { from: '', to: '' }
@@ -17,6 +18,7 @@ export default function Sales({ actor, params, navigate }) {
   const [detail, setDetail] = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [reverseTarget, setReverseTarget] = useState(null)
+  const [printSale, setPrintSale] = useState(null)
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [applied, setApplied] = useState(EMPTY_FILTERS)
   const [exporting, setExporting] = useState(null)
@@ -146,6 +148,11 @@ export default function Sales({ actor, params, navigate }) {
         size="lg"
         footer={
           <>
+            {detail ? (
+              <button type="button" className="btn btn-secondary" onClick={() => setPrintSale({ saleId: detail.id, number: detail.number })}>
+                <Icon name="print" className="icon-sm" /> طباعة فاتورة
+              </button>
+            ) : null}
             {detail && detail.reversed ? null : detail && perm(actor, 'operations.reverse') ? (
               <button type="button" className="btn btn-danger" onClick={() => setReverseTarget({ id: detail.id, number: detail.number, typeLabel: 'بيع', totalLabel: fmtIqd(detail.totalIqd) })}>عكس العملية</button>
             ) : null}
@@ -202,6 +209,17 @@ export default function Sales({ actor, params, navigate }) {
         onClose={() => setReverseTarget(null)}
         onDone={refresh}
       />
+
+      {printSale ? (
+        <InvoicePrintModal
+          open
+          saleId={printSale.saleId}
+          saleNumber={printSale.number}
+          actor={actor}
+          navigate={navigate}
+          onClose={() => setPrintSale(null)}
+        />
+      ) : null}
     </div>
   )
 }
