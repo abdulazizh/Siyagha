@@ -8,6 +8,7 @@ import Dashboard from './screens/Dashboard'
 import Sales from './screens/Sales'
 import Inventory from './screens/Inventory'
 import Suppliers from './screens/Suppliers'
+import Customers from './screens/Customers'
 import Scrap from './screens/Scrap'
 import Stocktake from './screens/Stocktake'
 import Reports from './screens/Reports'
@@ -26,6 +27,7 @@ const ROUTES = [
   { id: 'inventory', label: 'المخزون', icon: 'box', allow: a => perm(a, 'inventory.view'), shortcut: 'F4', keywords: ['مصاغ', 'قطع', 'متاح', 'استلام', 'وجبة'] },
   { id: 'scrap', label: 'الكسر والخالص', icon: 'gem', allow: a => anyPerm(a, 'scrap.record', 'melt.post', 'adjustment.post', 'stocktake.manage', 'settings.manage'), keywords: ['كسر', 'صهر', 'خالص', 'سبيكة', 'حاويات'] },
   { id: 'suppliers', label: 'الموردون', icon: 'users', allow: a => anyPerm(a, 'suppliers.view', 'suppliers.manage', 'supplier.return', 'settlement.post'), shortcut: 'F6', keywords: ['حساب', 'دين', 'تسديد', 'إرجاع', 'كشف'] },
+  { id: 'customers', label: 'الزبائن', icon: 'user', allow: a => anyPerm(a, 'customers.view', 'customers.manage', 'sales.create'), keywords: ['زبون', 'زبائن', 'عميل', 'هاتف', 'مشتريات', 'سجل'] },
   { id: 'stocktake', label: 'الجرد', icon: 'audit', allow: a => anyPerm(a, 'stocktake.manage', 'dashboard.view'), shortcut: 'F8', keywords: ['جرد', 'مخزون', 'فروق', 'تسوية'] },
   { id: 'reports', label: 'التقارير', icon: 'file', allow: a => anyPerm(a, 'reports.view', 'audit.view'), keywords: ['تقرير', 'تصدير', 'إغلاق', 'عمليات', 'تدقيق'] },
   { id: 'settings', label: 'الإعدادات', icon: 'settings', allow: a => anyPerm(a, 'settings.manage', 'access.manage', 'backup.manage', 'labels.print'), keywords: ['إعدادات', 'محل', 'شعار', 'أصناف', 'مظهر', 'قفل', 'مستخدمون', 'نسخ', 'ليبل'] },
@@ -189,6 +191,7 @@ function AppShell({ session, onSession, onRefresh }) {
       case 'sales': screen = <Sales {...props} />; break
       case 'inventory': screen = <Inventory {...props} />; break
       case 'suppliers': screen = <Suppliers {...props} />; break
+      case 'customers': screen = <Customers {...props} />; break
       case 'scrap': screen = <Scrap {...props} />; break
       case 'stocktake': screen = <Stocktake {...props} />; break
       case 'reports': screen = <Reports {...props} />; break
