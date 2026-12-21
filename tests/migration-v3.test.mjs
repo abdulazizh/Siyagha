@@ -7,7 +7,7 @@ import appPkg from '../services/app.cjs'
 import connPkg from '../database/connection.cjs'
 
 const { createApp } = appPkg
-const { openDatabase } = connPkg
+const { openDatabase, SCHEMA_VERSION } = connPkg
 
 // MIGR-003: an installation that already runs schema v2 (scrap was weight
 // only) must migrate to v3 without losing its balances: every legacy scrap
@@ -38,7 +38,8 @@ describe('database migration v2 -> v3 (scrap karat)', () => {
         id TEXT PRIMARY KEY, operation_id TEXT NOT NULL REFERENCES operations(id) ON DELETE RESTRICT,
         bucket TEXT NOT NULL CHECK (bucket IN ('SCRAP', 'PURE24')),
         container_id TEXT REFERENCES scrap_containers(id) ON DELETE RESTRICT,
-        delta_mg INTEGER NOT NULL, seq INTEGER NOT NULL, posted_at TEXT NOT NULL, source_id TEXT)`)
+        delta_mg INTEGER NOT NULL, seq INTEGER NOT NULL, posted_at TEXT NOT NULL, source_id TEXT)`,
+    )
     await db.iface.exec('INSERT INTO weight_ledger__v2 SELECT id, operation_id, bucket, container_id, delta_mg, seq, posted_at, source_id FROM weight_ledger')
     await db.iface.exec('DROP TABLE weight_ledger')
     await db.iface.exec('ALTER TABLE weight_ledger__v2 RENAME TO weight_ledger')
@@ -50,6 +51,19 @@ describe('database migration v2 -> v3 (scrap karat)', () => {
     await db.iface.exec('INSERT INTO melt_details__v2 SELECT operation_id, input_mg, output_mg, loss_mg, reason, destination FROM melt_details')
     await db.iface.exec('DROP TABLE melt_details')
     await db.iface.exec('ALTER TABLE melt_details__v2 RENAME TO melt_details')
+    // A real v2/v3 database has no customers registry and no customer link on
+    // sale_details; rebuild it without the column so the v4 step really runs.
+    await db.iface.exec(`CREATE TABLE sale_details__v3 (
+        operation_id TEXT PRIMARY KEY REFERENCES operations(id) ON DELETE RESTRICT,
+        seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        currency_code TEXT NOT NULL DEFAULT 'IQD' REFERENCES currencies(code),
+        total_iqd INTEGER NOT NULL CHECK (total_iqd > 0),
+        notes TEXT)`,
+    )
+    await db.iface.exec('INSERT INTO sale_details__v3 SELECT operation_id, seller_id, currency_code, total_iqd, notes FROM sale_details')
+    await db.iface.exec('DROP TABLE sale_details')
+    await db.iface.exec('ALTER TABLE sale_details__v3 RENAME TO sale_details')
+    await db.iface.exec('DROP TABLE IF EXISTS customers')
     await db.iface.exec('DELETE FROM schema_migrations WHERE version > 2')
     await db.iface.exec("INSERT INTO schema_migrations(version, applied_at, checksum) VALUES (2, '2026-12-15T10:00:00.000Z', 'legacy-v2')")
     await db.iface.exec('PRAGMA foreign_keys=ON')
@@ -60,7 +74,7 @@ describe('database migration v2 -> v3 (scrap karat)', () => {
     const migrated = createApp({ db, localBackupDir: path.join(dir, 'backups'), now: () => clock, installationId: 'migrate-test' })
     try {
       const version = Number(await db.read(q => q.scalar('SELECT max(version) FROM schema_migrations')))
-      expect(version).toBe(3)
+      expect(version).toBe(SCHEMA_VERSION)
 
       const ledger = await db.read(q => q.all('SELECT bucket, karat, delta_mg FROM weight_ledger ORDER BY seq'))
       expect(ledger.filter(row => row.bucket === 'SCRAP')).toEqual([{ bucket: 'SCRAP', karat: 21, delta_mg: 2000 }])
