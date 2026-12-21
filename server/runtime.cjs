@@ -387,6 +387,14 @@ channel('labels:batch', {}, async ({ input, actor }) => host.app.labels.getBatch
 channel('labels:job-status', { mutates: true }, async ({ input, actor }) => host.app.labels.updateJobStatus(actor, input || {}))
 channel('labels:print', {}, async ({ input, actor }) => printBatch(actor, String(input.batchId || '')))
 
+channel('invoices:list', {}, async ({ actor }) => host.app.invoices.listTemplates(actor))
+channel('invoices:save-template', { mutates: true }, async ({ input, actor }) => host.app.invoices.saveTemplate(actor, input || {}))
+channel('invoices:upload-template', { mutates: true }, async ({ input, actor }) => host.app.invoices.uploadTemplate(actor, input || {}))
+channel('invoices:set-default', { mutates: true }, async ({ input, actor }) => host.app.invoices.setDefault(actor, input || {}))
+channel('invoices:delete-template', { mutates: true }, async ({ input, actor }) => host.app.invoices.deleteTemplate(actor, input || {}))
+channel('invoices:render', {}, async ({ input, actor }) => host.app.invoices.render(actor, input || {}))
+channel('invoices:preview', {}, async ({ input, actor }) => host.app.invoices.preview(actor, input || {}))
+
 channel('backup:history', {}, async ({ actor }) => host.app.backup.history(actor, {}))
 channel('backup:auto-status', {}, async ({ actor }) => autoStatus(actor))
 channel('backup:create', {}, async ({ input, actor }) => createBackupFromUi(actor, input || {}))
