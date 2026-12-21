@@ -62,6 +62,9 @@ describe('database migration v2 -> v3 (scrap karat)', () => {
     await db.iface.exec('DROP TABLE sale_details')
     await db.iface.exec('ALTER TABLE sale_details__v3 RENAME TO sale_details')
     await db.iface.exec('DROP TABLE IF EXISTS customers')
+    // A real v2 database has no invoice template registry either; drop it so
+    // the v5 step really runs.
+    await db.iface.exec('DROP TABLE IF EXISTS invoice_templates')
     await db.iface.exec('DELETE FROM schema_migrations WHERE version > 2')
     await db.iface.exec("INSERT INTO schema_migrations(version, applied_at, checksum) VALUES (2, '2026-12-15T10:00:00.000Z', 'legacy-v2')")
     await db.iface.exec('PRAGMA foreign_keys=ON')
