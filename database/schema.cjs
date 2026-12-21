@@ -1,6 +1,6 @@
 'use strict'
 
-const SCHEMA_VERSION = 3
+const SCHEMA_VERSION = 4
 
 const DDL = `
 CREATE TABLE schema_migrations (
@@ -291,11 +291,26 @@ CREATE TABLE inventory_ledger (
 CREATE INDEX idx_inventory_ledger_item ON inventory_ledger(item_id, seq);
 CREATE INDEX idx_inventory_ledger_operation ON inventory_ledger(operation_id);
 
+CREATE TABLE customers (
+  id TEXT PRIMARY KEY,
+  customer_code TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  phone TEXT,
+  notes TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE INDEX idx_customers_name ON customers(name);
+CREATE INDEX idx_customers_phone ON customers(phone);
+
 CREATE TABLE sale_details (
   operation_id TEXT PRIMARY KEY REFERENCES operations(id) ON DELETE RESTRICT,
   seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   currency_code TEXT NOT NULL DEFAULT 'IQD' REFERENCES currencies(code),
   total_iqd INTEGER NOT NULL CHECK (total_iqd > 0),
+  customer_id TEXT REFERENCES customers(id) ON DELETE RESTRICT,
   notes TEXT
 );
 
