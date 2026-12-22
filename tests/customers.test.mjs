@@ -119,6 +119,13 @@ describe('customers on sales', () => {
     expect(history.sales.map(s => s.number).sort()).toEqual([sale.number, sale2.number].sort())
     expect(history.totalIqd).toBe(850000)
     expect(history.sales.every(s => s.sellerName === 'المالك')).toBe(true)
+
+    // The totals keep covering the whole history when the page is smaller
+    // than the number of sales (the sum used to count the current page only).
+    const paged = await app.customers.history(owner, { id: customer.id, pageSize: 1 })
+    expect(paged.sales).toHaveLength(1)
+    expect(paged.total).toBe(2)
+    expect(paged.totalIqd).toBe(850000)
   })
 
   it('rejects unknown customers and keeps the customer inside the idempotency payload', async () => {

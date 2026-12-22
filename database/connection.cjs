@@ -9,7 +9,7 @@ const { PRESETS, DEFAULT_FIELDS, normalize } = require('../core/labels.cjs')
 
 const rawKey = key => {
   assert(Buffer.isBuffer(key) && key.length === 32, 'Database key must be 32 bytes')
-  return '"x\'' + key.toString('hex') + '\''"'
+  return '"x\'' + key.toString('hex') + '\'"'
 }
 
 function call(handle, method, ...args) {

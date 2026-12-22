@@ -120,9 +120,19 @@ module.exports = function createCustomers(ctx) {
         [customer.id, limit, offset],
       )
       const total = Number(await q.scalar('SELECT count(*) FROM sale_details WHERE customer_id = ?', [customer.id]))
-      let totalIqd = 0
+      // The purchase total covers the customer's whole history, not only the
+      // current page (sales beyond the requested page used to drop out of
+      // the sum, understating the customer's total purchases).
+      const totalIqd = Number(
+        await q.scalar(
+          `SELECT coalesce(sum(sd.total_iqd), 0)
+           FROM sale_details sd JOIN operations o ON o.id = sd.operation_id
+           WHERE sd.customer_id = ?
+             AND NOT EXISTS (SELECT 1 FROM operations r WHERE r.reversal_of_id = o.id AND r.status = 'POSTED')`,
+          [customer.id],
+        ),
+      )
       const sales = rows.map(row => {
-        if (!row.reversed) totalIqd += Number(row.total_iqd)
         return {
           operationId: row.id, number: row.number, businessDate: row.business_date, postedAt: row.posted_at,
           sellerName: row.seller_name, pieces: Number(row.pieces), totalIqd: Number(row.total_iqd),
