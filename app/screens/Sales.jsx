@@ -114,7 +114,7 @@ export default function Sales({ actor, params, navigate }) {
           {log.loading && !log.data ? <LoadingState/> : log.error && !log.data ? <ErrorState error={log.error} onRetry={log.reload}/> : !rows.length ?
             <EmptyState icon={<Icon name="clock"/>} title="لا توجد حركات مسجّلة"/> :
             <div className="table-wrap"><table className="table">
-              <thead><tr>{['الوقت','التاريخ','رقم البيع','البائع','الباركود','الصنف','العيار','الصافي (غ)','السعر','الحالة'].map(title=><th scope="col" key={title}>{title}</th>)}</tr></thead>
+              <thead><tr>{['الوقت','التاريخ','رقم البيع','البائع','الزبون','الباركود','الصنف','العيار','الصافي (غ)','السعر','الحالة'].map(title=><th scope="col" key={title}>{title}</th>)}</tr></thead>
               <tbody>{rows.map((row, index) =>
                 <tr key={row.number + '-' + row.barcode + '-' + index}>
                   <td className="ltr">{row.time}</td>
@@ -124,6 +124,7 @@ export default function Sales({ actor, params, navigate }) {
                       aria-label={'تفاصيل عملية البيع ' + row.number}>{row.number}</button>
                   </td>
                   <td>{row.sellerName}</td>
+                  <td>{row.customerName ? row.customerName : <span className="muted">—</span>}</td>
                   <td><span className="code-chip">{row.barcode}</span></td>
                   <td>{row.categoryName}</td>
                   <td><bdi>{row.karat}</bdi></td>
@@ -161,6 +162,9 @@ export default function Sales({ actor, params, navigate }) {
               </div>
             ) : null}
             <div className="detail-grid">
+              {detail.customer ? (
+                <div className="detail-box"><span>الزبون</span><strong>{detail.customer.name}{detail.customer.phone ? ' · ' + detail.customer.phone : ''}</strong></div>
+              ) : null}
               <div className="detail-box"><span>الإجمالي</span><strong className="ltr">{fmtIqd(detail.totalIqd)}</strong></div>
               <div className="detail-box"><span>القطع</span><strong className="ltr">{detail.count}</strong></div>
               <div className="detail-box"><span>صافي الوزن</span><strong className="ltr">{fmtWeight(detail.totalWeightMg)} غ</strong></div>

@@ -26,7 +26,7 @@ describe('sales log', () => {
     expect(report.type).toBe('salesLog')
     expect(report.exportable).toBe(true)
     expect(report.columns.map(column => column.key)).toEqual([
-      'time', 'date', 'number', 'sellerName', 'barcode', 'categoryName', 'karat', 'net', 'price', 'statusLabel',
+      'time', 'date', 'number', 'sellerName', 'customerName', 'barcode', 'categoryName', 'karat', 'net', 'price', 'statusLabel',
     ])
     expect(report.rows).toHaveLength(2)
 

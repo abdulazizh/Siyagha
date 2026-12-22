@@ -651,10 +651,12 @@ module.exports = function createReports(ctx) {
         `SELECT o.id AS operation_id, o.number, o.business_date, o.posted_at,
                 u.display_name AS seller_name, oi.barcode_snapshot, oi.category_snapshot,
                 oi.karat_snapshot, oi.gross_mg, oi.other_mg, oi.net_mg, sp.final_iqd,
+                c.name AS customer_name, c.customer_code AS customer_code,
                 EXISTS (SELECT 1 FROM operations r WHERE r.reversal_of_id = o.id AND r.status = 'POSTED') AS reversed
          FROM operations o
          JOIN sale_details sd ON sd.operation_id = o.id
          JOIN users u ON u.id = sd.seller_id
+         LEFT JOIN customers c ON c.id = sd.customer_id
          JOIN operation_items oi ON oi.operation_id = o.id
          JOIN sale_prices sp ON sp.operation_item_id = oi.id
          WHERE ${where.join(' AND ')}
@@ -670,6 +672,7 @@ module.exports = function createReports(ctx) {
         return {
           operationId: row.operation_id,
           time: stamp.time, date: stamp.date, number: row.number, sellerName: row.seller_name,
+          customerName: row.customer_name || '', customerCode: row.customer_code || '',
           barcode: row.barcode_snapshot, categoryName: row.category_snapshot, karat: Number(row.karat_snapshot),
           net: grams(row.net_mg), gross: grams(row.gross_mg), other: grams(row.other_mg),
           price: formatIqd(row.final_iqd), priceValue: Number(row.final_iqd),
@@ -684,6 +687,7 @@ module.exports = function createReports(ctx) {
           { key: 'date', label: 'التاريخ', numeric: true },
           { key: 'number', label: 'رقم البيع', mono: true },
           { key: 'sellerName', label: 'البائع' },
+          { key: 'customerName', label: 'الزبون' },
           { key: 'barcode', label: 'الباركود', mono: true },
           { key: 'categoryName', label: 'الصنف' },
           { key: 'karat', label: 'العيار', numeric: true },
