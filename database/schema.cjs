@@ -1,6 +1,6 @@
 'use strict'
 
-const SCHEMA_VERSION = 4
+const SCHEMA_VERSION = 5
 
 const DDL = `
 CREATE TABLE schema_migrations (
@@ -511,6 +511,18 @@ CREATE TABLE label_templates (
   tail_mm REAL NOT NULL DEFAULT 0,
   face_count INTEGER NOT NULL DEFAULT 1,
   layout_spec TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  is_default INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE invoice_templates (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('DESIGN', 'HTML')),
+  spec TEXT NOT NULL,
   version INTEGER NOT NULL DEFAULT 1,
   is_default INTEGER NOT NULL DEFAULT 0,
   active INTEGER NOT NULL DEFAULT 1,

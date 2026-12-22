@@ -7,7 +7,7 @@ import appPkg from '../services/app.cjs'
 import connPkg from '../database/connection.cjs'
 
 const { createApp } = appPkg
-const { openDatabase } = connPkg
+const { openDatabase, SCHEMA_VERSION } = connPkg
 
 // MIGR-004: an installation already running schema v3 (anonymous sales) must
 // migrate to v4: the customers registry appears, sale_details gains its
@@ -30,9 +30,10 @@ describe('database migration v3 -> v4 (customers)', () => {
     expect(sale.customer).toBe(null)
 
     // Downgrade the file back to the v3 shape: no customers table and no
-    // customer link on sale_details.
+    // customer link on sale_details (and no invoice template registry).
     await db.iface.exec('PRAGMA foreign_keys=OFF')
     await db.iface.exec('DROP TABLE customers')
+    await db.iface.exec('DROP TABLE invoice_templates')
     await db.iface.exec(`CREATE TABLE sale_details__v3 (
         operation_id TEXT PRIMARY KEY REFERENCES operations(id) ON DELETE RESTRICT,
         seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
@@ -52,7 +53,7 @@ describe('database migration v3 -> v4 (customers)', () => {
     const migrated = createApp({ db, localBackupDir: path.join(dir, 'backups'), now: () => clock, installationId: 'migrate-test' })
     try {
       const version = Number(await db.read(q => q.scalar('SELECT max(version) FROM schema_migrations')))
-      expect(version).toBe(4)
+      expect(version).toBe(SCHEMA_VERSION)
 
       const columns = await db.read(q => q.all('PRAGMA table_info(sale_details)'))
       expect(columns.map(c => c.name)).toContain('customer_id')

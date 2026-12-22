@@ -6,6 +6,7 @@ const { AppError } = require('../core/errors.cjs')
 const { SCHEMA_VERSION, DDL } = require('./schema.cjs')
 const { PERMISSIONS, ROLE_DEFS } = require('../core/permissions.cjs')
 const { PRESETS, DEFAULT_FIELDS, normalize } = require('../core/labels.cjs')
+const { normalizeSpec } = require('../core/invoice.cjs')
 
 const rawKey = key => {
   assert(Buffer.isBuffer(key) && key.length === 32, 'Database key must be 32 bytes')
@@ -151,6 +152,11 @@ async function seed(iface, now) {
      VALUES (?,?,?,?,?,?,?,?,1,1,1,?,?)`,
     ['tpl_default', tpl.name, tpl.baseTemplateId, tpl.widthMm, tpl.heightMm, tpl.tailMm, tpl.faceCount, JSON.stringify(tpl), now, now],
   )
+  const invoiceSpec = normalizeSpec({ name: 'الفاتورة القياسية' })
+  await iface.run(
+    'INSERT INTO invoice_templates(id, name, kind, spec, version, is_default, active, created_at, updated_at) VALUES (?,?,?,?,1,1,1,?,?)',
+    ['inv_default', invoiceSpec.name, 'DESIGN', JSON.stringify(invoiceSpec), now, now],
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -243,6 +249,26 @@ async function migrateCustomers(db, now) {
   })
 }
 
+// ---------------------------------------------------------------------------
+// Invoice templates migration (v4 -> v5): the customer invoice gets its own
+// template registry — designs saved from the invoice designer (DESIGN) and
+// uploaded HTML files (HTML). A fresh default design is seeded so printing
+// works out of the box.
+// ---------------------------------------------------------------------------
+async function migrateInvoices(db, now) {
+  await db.tx(async q => {
+    const block = extractCreateTable(DDL, 'invoice_templates')
+    if (!block) throw new AppError('DB_UNAVAILABLE', 'تعذّر ترحيل قاعدة البيانات (جدول invoice_templates)')
+    await q.exec(block)
+    const spec = normalizeSpec({ name: 'الفاتورة القياسية' })
+    await q.run(
+      'INSERT INTO invoice_templates(id, name, kind, spec, version, is_default, active, created_at, updated_at) VALUES (?,?,?,?,1,1,1,?,?)',
+      ['inv_default', spec.name, 'DESIGN', JSON.stringify(spec), now, now],
+    )
+    await q.run('INSERT INTO schema_migrations(version, applied_at, checksum) VALUES (?,?,?)', [5, now, 'invoice-templates'])
+  })
+}
+
 async function initialize(db, now = new Date().toISOString()) {
   const hasTable = await db.read(q => q.scalar("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='schema_migrations'"))
   if (!hasTable) {
@@ -261,11 +287,13 @@ async function initialize(db, now = new Date().toISOString()) {
     // v1 stored only 21/24 karats through CHECK constraints; v2 relaxes them so
     // the karat list can be managed from Settings. v3 gives scrap its own
     // karat per piece and keeps the weight ledger per karat. v4 adds the
-    // customer registry and links sales to customers.
+    // customer registry and links sales to customers. v5 adds the customer
+    // invoice template registry (designed + uploaded templates).
     let current = Number(version)
     if (current < 2) { await migrateKarats(db, now); current = 2 }
     if (current < 3) { await migrateScrapKarats(db, now); current = 3 }
     if (current < 4) { await migrateCustomers(db, now); current = 4 }
+    if (current < 5) { await migrateInvoices(db, now); current = 5 }
     return { fresh: false, version: SCHEMA_VERSION, migrated: true }
   }
   return { fresh: false, version }

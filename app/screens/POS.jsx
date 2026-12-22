@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ipc, fmtWeight, fmtIqd, newKey, isPrivate, cleanIqdInput, anyPerm } from '../lib/api'
 import { PageHeader, EmptyState, InlineError, Modal, PriceInput, useToast } from '../lib/ui'
 import Icon from '../lib/icons'
+import InvoicePrintModal from '../lib/InvoicePrint'
 
 import Scan from '../components/Scan'
 
@@ -50,6 +51,9 @@ export default function POS({ actor, params, navigate, embedded }) {
   const [reviewOpen, setReviewOpen] = useState(false)
   const [error, setError] = useState(null)
   const [stocktakeOpen, setStocktakeOpen] = useState(false)
+  // The invoice print dialog opens right after a sale is approved so the
+  // seller hands the customer the printed invoice (or closes it with one click).
+  const [printSale, setPrintSale] = useState(null)
   // idle → posting → verifying → pending. posting/verifying lock the whole
   // screen; pending keeps the cart as a read-only draft until the computer
   // confirms, and the same idempotency key is reused for every retry.
@@ -241,6 +245,7 @@ export default function POS({ actor, params, navigate, embedded }) {
     pendingAttempt = null
     setPhase('idle')
     setResetToken(token => token + 1)
+    setPrintSale({ saleId: res.saleId, number: res.number })
     toast.success(`تم اعتماد البيع ${res.number} بمبلغ ${fmtIqd(res.totalIqd)}`)
     focusScan()
   }
@@ -520,6 +525,17 @@ export default function POS({ actor, params, navigate, embedded }) {
           onPick={picked => { setCustomer(picked); setCustomerOpen(false); resetKey(); focusScan() }}
           onClear={() => { setCustomer(null); setCustomerOpen(false); resetKey(); focusScan() }}
           selected={customer}
+        />
+      ) : null}
+
+      {printSale ? (
+        <InvoicePrintModal
+          open
+          saleId={printSale.saleId}
+          saleNumber={printSale.number}
+          actor={actor}
+          navigate={navigate}
+          onClose={() => setPrintSale(null)}
         />
       ) : null}
     </div>
