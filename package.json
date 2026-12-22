@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "description": "Siyagha local web application for Windows",
-  "main": "server/start.cjs",
+  "main": "electron/main.cjs",
   "scripts": {
     "test": "node tooling/node_modules/vitest/vitest.mjs run tests && node tests/cipher-run.cjs",
     "dev": "npm run build && node server/start.cjs --dev",

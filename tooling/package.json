@@ -4,7 +4,8 @@
   "description": "Siyagha web build tools",
   "main": "index.js",
   "scripts": {
-    "test": "vitest run --root .. tests"
+    "test": "vitest run --root .. tests",
+    "setup-build": "npm install --no-save --no-audit --no-fund electron@45.8.2 electron-builder@26.18.0"
   },
   "keywords": [],
   "author": "",
