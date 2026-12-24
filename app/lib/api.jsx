@@ -123,7 +123,7 @@ export const STATUS_LABELS = {
   VERIFIED: 'سليمة', RESTORED: 'مستعادة',
   SALE: 'بيع', RECEIPT: 'استلام', OPENING_ITEMS: 'مخزون افتتاحي', OPENING_SUPPLIER: 'رصيد افتتاحي لمورد',
   SCRAP: 'إدخال كسر', PURE_RECEIPT: 'إدخال خالص 24', MELT: 'صهر', SETTLEMENT: 'تسديد مورد',
-  SUPPLIER_RETURN: 'إرجاع بضاعة للمورد', REVERSAL: 'عكس عملية', ADJUSTMENT: 'تصحيح وزن',
+  SUPPLIER_RETURN: 'إرجاع بضاعة للمورد', REVERSAL: 'عكس عملية', ADJUSTMENT: 'تصحيح مخزون',
 }
 
 export const KARATS = [21, 24]

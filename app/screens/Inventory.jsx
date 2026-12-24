@@ -14,7 +14,7 @@ import { InventoryLabelCenter } from './Labels'
 
 // statusnames in the prototype.
 const STATUS_TEXT = {
-  AVAILABLE: 'متوفرة', SOLD: 'مباعة', REVIEW: 'قيد المراجعة', RETURNED: 'معادة للمورد', MISSING: 'مفقودة',
+  AVAILABLE: 'متوفرة', SOLD: 'مباعة', REVIEW: 'قيد المراجعة', RETURNED: 'معادة للمورد', MISSING: 'مفقودة', VOID: 'ملغاة',
 }
 // The prototype filter row labels the held status "غير متاحة".
 const STATUS_OPTIONS = [
@@ -23,10 +23,11 @@ const STATUS_OPTIONS = [
   { value: 'REVIEW', label: 'غير متاحة' },
   { value: 'RETURNED', label: 'معادة للمورد' },
   { value: 'MISSING', label: 'مفقودة' },
+  { value: 'VOID', label: 'ملغاة' },
 ]
 
 const MOVEMENT_LABELS = {
-  RECEIPT: 'استلام', OPENING: 'رصيد افتتاحي', SALE: 'بيع', SUPPLIER_RETURN: 'إرجاع للمورد', ADJUSTMENT: 'تصحيح وزن',
+  RECEIPT: 'استلام', OPENING: 'رصيد افتتاحي', SALE: 'بيع', SUPPLIER_RETURN: 'إرجاع للمورد', ADJUSTMENT: 'تصحيح بيانات القطعة', ITEM_VOIDED: 'إلغاء قيد قطعة',
   REVERSAL_SALE: 'عكس بيع', REVERSAL_RECEIPT: 'عكس استلام', PURE_RECEIPT: 'إدخال خالص', MELT: 'صهر', SCRAP: 'كسر',
 }
 
@@ -179,6 +180,7 @@ export default function Inventory({ actor, params, navigate }) {
         <ItemCardModal
           itemId={cardId}
           actor={actor}
+          catalog={catalog}
           onClose={() => setCardId(null)}
           onChanged={list.reload}
           onPrint={canPrint ? () => { setCardId(null); navigate('labels', { itemIds: [cardId] }) } : null}
@@ -410,33 +412,46 @@ function OpeningImportPanel({ navigate }) {
 // ---------------------------------------------------------------------------
 // Item card — prototype: pieceModal(id).
 // ---------------------------------------------------------------------------
-function ItemCardModal({ itemId, actor, onClose, onChanged, onPrint, onSell }) {
+function ItemCardModal({ itemId, actor, catalog, onClose, onChanged, onPrint, onSell }) {
   const toast = useToast()
-  const [adjusting, setAdjusting] = useState(false)
-  const [form, setForm] = useState({ grossText: '', otherText: '0', reason: '' })
+  const [action, setAction] = useState(null)
+  const [form, setForm] = useState(null)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
-  const keyRef = useRef(newKey())
+  const keyRef = useRef(null)
   const card = useAsync(() => ipc('inventory', 'get', { itemId }), [itemId])
   const data = card.data
   const canAdjust = perm(actor, 'adjustment.post')
+  const categories = (catalog.data?.categories || []).filter(c => c.active || c.id === data?.categoryId)
+  const countries = (catalog.data?.countries || []).filter(c => c.active || c.id === data?.countryId)
+  const karats = (catalog.data?.karats || []).filter(k => k.active || k.karat === data?.karat)
 
-  useEffect(() => {
-    if (data && !adjusting) setForm({ grossText: '', otherText: '0', reason: '' })
-  }, [data, adjusting])
+  function startAction(next) {
+    setError(null)
+    setAction(next)
+    keyRef.current = newKey()
+    setForm({
+      grossText: data.gross, otherText: data.other, karat: String(data.karat), categoryId: data.categoryId,
+      countryId: data.countryId || '', notes: data.notes || '', version: data.version, reason: '',
+    })
+  }
 
-  async function submitAdjust(event) {
+  async function submitChange(event) {
     event.preventDefault()
     setError(null)
-    if (!form.grossText && form.grossText !== '0') { setError({ message: 'أدخل الوزن الإجمالي الجديد' }); return }
-    if (!form.reason.trim()) { setError({ message: 'سبب التصحيح إلزامي' }); return }
+    if (!form.reason.trim()) { setError({ message: 'أدخل سبب التصحيح' }); return }
+    const voiding = action === 'void'
+    const request = voiding
+      ? { version: form.version, reason: form.reason }
+      : { ...form, karat: Number(form.karat) }
     setBusy(true)
     try {
-      const res = await ipc('inventory', 'adjust', { itemId, grossText: form.grossText, otherText: form.otherText || '0', reason: form.reason.trim(), key: keyRef.current })
-      toast.success('تم تصحيح وزن القطعة ' + res.itemCode + ' بموجب العملية ' + res.number)
-      setAdjusting(false); keyRef.current = newKey()
-      await card.reload(); onChanged?.()
-    } catch (e) { setError(e); keyRef.current = newKey() } finally { setBusy(false) }
+      const result = await ipc('inventory', voiding ? 'voidItem' : 'adjust', { itemId, ...request, key: keyRef.current })
+      toast.success((voiding ? 'أُلغي قيد القطعة ' : 'حُفظ تعديل القطعة ') + result.itemCode + ' بموجب العملية ' + result.number)
+      await card.reload()
+      onChanged?.()
+      setAction(null)
+    } catch (e) { setError(e) } finally { setBusy(false) }
   }
 
   const external = (data?.barcodes || []).find(bc => bc.type === 'EXTERNAL')
@@ -455,7 +470,7 @@ function ItemCardModal({ itemId, actor, onClose, onChanged, onPrint, onSell }) {
       open
       variant="drawer"
       title={data ? data.categoryName + ' · ' + data.karat + 'K' : 'بطاقة القطعة'}
-      onClose={onClose}
+      onClose={() => { if (!busy) onClose() }}
       size="md"
     >
       {card.loading && !data ? <LoadingState /> : card.error && !data ? <ErrorState error={card.error} onRetry={card.reload} /> : data ? (
@@ -481,34 +496,65 @@ function ItemCardModal({ itemId, actor, onClose, onChanged, onPrint, onSell }) {
           <div className="rule" />
 
           <div className="row">
-            <button type="button" className="btn btn-primary" onClick={onSell} disabled={data.status !== 'AVAILABLE'}><Icon name="scan"/> إضافة للبيع</button>
-            {onPrint ? <button type="button" className="btn btn-secondary" onClick={onPrint}><Icon name="print"/> معاينة الملصق</button> : null}
-            {canAdjust && data.status === 'AVAILABLE'
-              ? <button type="button" className="btn btn-secondary" onClick={() => setAdjusting(v => !v)}><Icon name="edit"/> تصحيح الوزن</button>
-              : null}
+            <button type="button" className="btn btn-primary" onClick={onSell} disabled={busy || data.status !== 'AVAILABLE'}><Icon name="scan"/> إضافة للبيع</button>
+            {onPrint && data.status !== 'VOID' && <button type="button" className="btn btn-secondary" onClick={onPrint} disabled={busy}><Icon name="print"/> معاينة الملصق</button>}
+            {canAdjust && data.status === 'AVAILABLE' && <>
+              <button type="button" className="btn btn-secondary" onClick={() => startAction('edit')} disabled={busy || !catalog.data}><Icon name="edit"/> تعديل القطعة</button>
+              <button type="button" className="btn btn-danger" onClick={() => startAction('void')} disabled={busy}><Icon name="close"/> إلغاء القطعة</button>
+            </>}
           </div>
 
-          {adjusting ? (
-            <form className="preview-box" onSubmit={submitAdjust}>
-              <strong>تصحيح وزن مخوّل (ينشئ عملية تصحيح بموجب سبب وتدقيق)</strong>
+          {action && (
+            <form className="preview-box" onSubmit={submitChange}>
+              <strong>{action === 'void' ? 'إلغاء قيد القطعة المدخلة بالخطأ' : 'تعديل بيانات القطعة'}</strong>
               <InlineError error={error} />
-              <div className="form-grid">
-                <Field label="الإجمالي الجديد (غ)" required>
-                  <WeightInput value={form.grossText} onChange={v => setForm({ ...form, grossText: v })} disabled={busy} />
-                </Field>
-                <Field label="غير الذهب (غ)">
-                  <WeightInput value={form.otherText} onChange={v => setForm({ ...form, otherText: v })} disabled={busy} />
-                </Field>
-                <Field label="السبب" required className="span-2">
-                  <input className="input" value={form.reason} onChange={e => setForm({ ...form, reason: e.target.value })} maxLength={300} disabled={busy} placeholder="مثال: خطأ وزن عند الإدخال" />
-                </Field>
-              </div>
+              {action === 'void' ? (
+                <div className="notice">
+                  ستُستبعد القطعة من المخزون المتاح ويُعطّل باركودها، وتبقى الحركة في سجل التدقيق.
+                  {data.receiptDealType === 'GOLD' && ' تُخصم حصتها المسجّلة من دين الذهب، وتبقى أجور الوجبة الإجمالية كما هي.'}
+                  {data.receiptDealType === 'CASH' && ' يوثّق الإجراء تصحيح المخزون، وتُراجع أي مبالغ مسدّدة مع المورد.'}
+                </div>
+              ) : (
+                <div className="form-grid">
+                  <Field label="الصنف">
+                    <select className="select" value={form.categoryId} onChange={event => setForm({ ...form, categoryId: event.target.value })} disabled={busy}>
+                      {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="العيار" hint={data.receiptDealType === 'GOLD' ? 'العيار مرتبط بدين المورد.' : undefined}>
+                    <select className="select" value={form.karat} onChange={event => setForm({ ...form, karat: event.target.value })} disabled={busy || data.receiptDealType === 'GOLD'}>
+                      {karats.map(k => <option key={k.id} value={String(k.karat)}>{k.name}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="الإجمالي (غ)" required>
+                    <WeightInput value={form.grossText} onChange={value => setForm({ ...form, grossText: value })} disabled={busy} />
+                  </Field>
+                  <Field label="غير الذهب (غ)">
+                    <WeightInput value={form.otherText} onChange={value => setForm({ ...form, otherText: value })} disabled={busy} />
+                  </Field>
+                  <Field label="بلد المنشأ">
+                    <select className="select" value={form.countryId} onChange={event => setForm({ ...form, countryId: event.target.value })} disabled={busy}>
+                      <option value="">غير محدد</option>
+                      {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="ملاحظات">
+                    <input className="input" value={form.notes} onChange={event => setForm({ ...form, notes: event.target.value })} maxLength={200} disabled={busy} />
+                  </Field>
+                  {data.receiptDealType === 'GOLD' && <p className="muted small span-2">يُصحّح الوزن في المخزون. لتصحيح وزن الاستلام ودين المورد، ألغِ القيد وأعد تسجيل القطعة.</p>}
+                </div>
+              )}
+              <Field label="سبب التصحيح" required>
+                <input className="input" value={form.reason} onChange={event => setForm({ ...form, reason: event.target.value })} maxLength={300} required disabled={busy} />
+              </Field>
               <div className="row">
-                <button className="btn btn-primary" disabled={busy}>{busy ? 'جارٍ التصحيح…' : 'اعتماد التصحيح'}</button>
-                <span className="muted">الحالي: <span className="ltr">{fmtWeight(data.grossMg)}</span> غ إجمالي · <span className="ltr">{fmtWeight(data.otherMg)}</span> غ غير ذهب</span>
+                <button className={action === 'void' ? 'btn btn-danger' : 'btn btn-primary'} disabled={busy || !form.reason.trim()}>
+                  {busy ? 'جارٍ الحفظ…' : action === 'void' ? 'تأكيد إلغاء القطعة' : 'حفظ التعديل'}
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => setAction(null)} disabled={busy}>تراجع</button>
               </div>
             </form>
-          ) : null}
+          )}
 
           <h3>سجل القطعة</h3>
           {data.history.length === 0 ? <span className="muted small">لا توجد حركات بعد.</span> :
@@ -541,7 +587,7 @@ function ItemCardModal({ itemId, actor, onClose, onChanged, onPrint, onSell }) {
                       <td>{bc.type === 'INTERNAL' ? 'داخلي' : 'خارجي'}</td>
                       <td>{bc.scannable ? 'نعم' : 'لا'}</td>
                       <td>{bc.active ? 'نشط' : 'متقاعد'}</td>
-                      <td className="cell-sub">{bc.reason === 'BARCODE_CONFLICT' ? 'تعارض/تكرار باركود — أُبقي غير قابل للمسح' : ''}</td>
+                      <td className="cell-sub">{bc.reason === 'BARCODE_CONFLICT' ? 'تعارض أو تكرار باركود' : bc.reason === 'ITEM_VOIDED' ? 'أُلغي قيد القطعة' : ''}</td>
                     </tr>
                   ))}
                 </tbody>

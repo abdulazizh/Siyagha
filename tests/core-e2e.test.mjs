@@ -7,6 +7,63 @@ const harnesses = []
 async function harness(opts) { const h = await makeHarness(opts); harnesses.push(h); return h }
 afterEach(async () => { while (harnesses.length) await harnesses.pop().close() })
 
+it('edits receipt drafts in place and keeps historical origins after deactivation', async () => {
+  const h = await harness()
+  const owner = await h.setupOwner()
+  const { inventory, receiving, settings } = h.app
+  const catalog = await settings.catalog(owner)
+  const country = await settings.addCountry(owner, { name: 'منشأ تجريبي' })
+  const draft = await receiving.create(owner, { dealType: 'OPENING' })
+  const request = { id: draft.id, categoryId: catalog.categories[0].id, karat: 21, grossText: '3' }
+  const initial = await receiving.addLine(owner, request)
+  const edit = { ...request, lineId: initial.lines[0].id, version: initial.draft.version, grossText: '4', countryId: country.id }
+  const updated = await receiving.addLine(owner, edit)
+  expect(updated.lines).toHaveLength(1)
+  expect(updated.lines[0]).toMatchObject({ id: edit.lineId, countryId: country.id, netMg: 4000 })
+  await expectCode(receiving.addLine(owner, edit), 'CONFLICT')
+  const posted = await receiving.post(owner, { id: draft.id, key: key() })
+  const itemId = posted.items[0].id
+  await settings.setCountryActive(owner, { id: country.id, active: false })
+  const card = await inventory.getItem(owner, { itemId })
+  expect(card).toMatchObject({ countryId: country.id, countryName: country.name })
+  await inventory.adjustWeight(owner, { itemId, version: card.version, karat: 24, notes: 'تحديث البطاقة', reason: 'خطأ إدخال', key: key() })
+  expect(await inventory.getItem(owner, { itemId })).toMatchObject({ karat: 24, countryId: country.id, notes: 'تحديث البطاقة' })
+  expect((await inventory.list(owner)).totals.byKarat).toEqual({ 24: { count: 1, netMg: 4000, grossMg: 4000, otherMg: 0 } })
+  expect(await settings.addCountry(owner, { name: country.name })).toMatchObject({ id: country.id, active: true })
+})
+
+it('voids a posted piece once, compensates its supplier debt share and permits corrected external barcode entry', async () => {
+  const h = await harness()
+  const owner = await h.setupOwner()
+  const { inventory, receiving, settings, suppliers } = h.app
+  const supplier = await addSupplier(h.app, owner, 'مورد تصحيح')
+  const categoryId = (await settings.catalog(owner)).categories[0].id
+  const barcode = 'CORRECT-01'
+  const line = { categoryId, karat: 21, grossText: '4', externalBarcode: barcode }
+  const draft = await receiving.create(owner, { supplierId: supplier.id, dealType: 'GOLD', feeIqd: 500 })
+  await receiving.addLine(owner, { id: draft.id, ...line })
+  await receiving.addLine(owner, { id: draft.id, categoryId, karat: 24, grossText: '5' })
+  const posted = await receiving.post(owner, { id: draft.id, key: key() })
+  const [wrong, other] = posted.items
+  const request = { itemId: wrong.id, version: wrong.version, reason: 'قيد مكرر', key: key() }
+  const voided = await inventory.voidItem(owner, request)
+  expect(voided.debt24Mg).toBe(wrong.debt24Mg)
+  expect(await inventory.voidItem(owner, request)).toEqual(voided)
+  await expectCode(inventory.voidItem(owner, { ...request, key: key() }), 'ITEM_UNAVAILABLE')
+  await expectCode(inventory.resolve(owner, { barcode }), 'NOT_FOUND')
+  const card = await inventory.getItem(owner, { itemId: wrong.id })
+  expect(card.status).toBe('VOID')
+  expect(card.history.at(-1)).toMatchObject({ movementType: 'ITEM_VOIDED', qtyDelta: -1, netDeltaMg: -4000 })
+  expect((await inventory.list(owner)).rows.map(row => row.itemId)).toEqual([other.id])
+  const statement = await suppliers.statement(owner, { supplierId: supplier.id })
+  expect(statement.balances).toMatchObject({ gold24Mg: other.debt24Mg, feeIqd: 500 })
+
+  const replacement = await receiving.create(owner, { supplierId: supplier.id, dealType: 'GOLD' })
+  await receiving.addLine(owner, { id: replacement.id, ...line, grossText: '3' })
+  const reposted = await receiving.post(owner, { id: replacement.id, key: key() })
+  expect(await inventory.resolve(owner, { barcode })).toMatchObject({ itemId: reposted.items[0].id, netMg: 3000 })
+})
+
 describe('E2E-CORE-001 golden shop scenario', () => {
   it('runs receipt, scrap, sale, stocktake and melt against the reference table', async () => {
     const h = await harness()

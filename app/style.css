@@ -118,6 +118,8 @@ a { color: inherit; }
 .app-shell.is-collapsed .sidebar { flex-basis: var(--sidebar-w-collapsed); width: var(--sidebar-w-collapsed); }
 .brand { display: flex; align-items: center; gap: 8px; padding: 4px 8px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.11); }
 .brandmark { width: 32px; height: 36px; flex: none; color: var(--accent); }
+.sidebar-shop-logo { width: 42px; height: 42px; flex: none; object-fit: contain; background: #fff; border-radius: 6px; padding: 2px; }
+.is-collapsed .sidebar-shop-logo { width: 34px; height: 34px; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.6; min-width: 0; }
 .brand-text strong { font-size: 21px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brand-text span { display: none; }
@@ -405,6 +407,8 @@ input[type="date"].input, input[type="date"].select { direction: ltr; text-align
 .home-page .page-head-actions .btn-primary { font-weight: 600; }
 .overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--card-gap); }
 .home-card {
+  container-type: inline-size;
+  min-width: 0;
   --secondary-text: var(--muted); --accent: var(--teal); --divider: var(--border);
   display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start;
   text-align: start; white-space: normal; gap: 10px; padding: 16px 20px;
@@ -419,15 +423,24 @@ input[type="date"].input, input[type="date"].select { direction: ltr; text-align
 .card-heading .icon:first-child { color: var(--accent); width: 22px; height: 22px; }
 .card-heading .icon:last-child { margin-inline-start: auto; color: var(--secondary-text); width: 17px; }
 .card-reading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: 14px; font-weight: 400; color: var(--secondary-text); }
-.card-reading bdi { max-width: 100%; overflow-wrap: anywhere; font-size: 36px; font-weight: 600; color: var(--ink); line-height: 1.25; direction: ltr; }
+.home-card bdi { font-family: "Segoe UI", Arial, sans-serif; font-variant-numeric: tabular-nums; direction: ltr; }
+.card-reading bdi { max-width: 100%; font-size: clamp(18px, 10cqi, 38px); font-weight: 700; color: var(--ink); line-height: 1.25; white-space: nowrap; }
+.card-reading .weight-fraction { font-size: .75em; font-weight: 600; }
 .available .card-reading bdi { color: #fff; }
 .card-context { display: flex; align-items: center; border-top: 1px solid var(--divider); padding-top: 10px; margin-top: auto; flex-wrap: wrap; justify-content: space-between; color: var(--secondary-text); font-size: 13px; font-weight: 400; gap: 4px 12px; }
-.card-context span { white-space: nowrap; }
+.card-context > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
 .card-context bdi { font-size: 15px; font-weight: 600; color: var(--ink); }
 .available .card-context bdi { color: #fff; }
-.card-context.card-karats { margin-top: 0; border-top: 0; padding-top: 0; gap: 4px 10px; justify-content: flex-start; }
-.card-context.card-karats span { opacity: .92; }
-.home-card .measure { margin-inline-start: 4px; }
+.card-context.card-karats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 6px 16px; margin-top: 0; }
+.card-karats > span { justify-content: space-between; }
+.home-card .measure { font-size: 12px; }
+@media (max-width: 1000px) {
+  .home-page .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-card.available { grid-column: 1 / -1; }
+}
+@media (max-width: 570px) {
+  .home-page .overview { grid-template-columns: minmax(0, 1fr); }
+}
 .home-panels { display: grid; gap: var(--card-gap); margin-top: var(--card-gap); grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; }
 .home-panels .panel { border-radius: 12px; overflow: hidden; }
 .assay-column { display: grid; gap: var(--card-gap); min-width: 0; }
@@ -691,7 +704,6 @@ input[type="date"].input, input[type="date"].select { direction: ltr; text-align
   .movement .activity-list { display: block; }
   .home-page .home-card { padding: 12px; }
   .card-context { font-size: 12px; gap: 4px 8px; }
-  .card-reading bdi { font-size: 32px; }
 }
 @media (max-width: 820px) {
   .app-shell { display: block; }
@@ -746,7 +758,6 @@ input[type="date"].input, input[type="date"].select { direction: ltr; text-align
 @media (max-width: 640px) {
   .home-card { padding: 12px 10px; }
   .home-card:not(.available) .card-heading { font-size: 12px; }
-  .home-card:not(.available) .card-reading bdi { font-size: 22px; }
   .assay { min-width: 64px; padding-inline: 6px; }
   .home-page .page-head-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
   .home-page .page-head-actions .btn { font-size: 12px; }
@@ -901,6 +912,26 @@ input[type="date"].input, input[type="date"].select { direction: ltr; text-align
   .inventory-v07 .stickyfoot, .receiving-v07 .stickyfoot { flex-wrap:wrap; }
 }
 
+
+/* ---------- Shop identity (V0.7) ---------- */
+.shop-identity .page-head { align-items: center; }
+.shop-identity-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; gap: 20px; }
+.shop-identity-grid > .panel { padding: 24px; border-radius: 12px; }
+.shop-identity-grid .shop-logo-remove { color: var(--error); }
+.shop-identity-preview {
+  display: flex; align-items: center; justify-content: center; gap: 14px;
+  min-height: 132px; padding: 12px; border-radius: 10px;
+  background: #142e33; color: #fff; font-size: 23px; overflow-wrap: anywhere;
+}
+.shop-identity-preview .icon, .shop-identity-preview img { width: 72px; height: 72px; flex: none; color: #c6a46a; }
+.shop-identity-preview img { object-fit: contain; background: #fff; border-radius: 6px; padding: 2px; }
+@media (max-width: 1140px) {
+  .shop-identity-grid { gap: 14px; }
+  .shop-identity-grid > .panel { padding: 16px; }
+}
+@media (max-width: 950px) {
+  .shop-identity-grid { grid-template-columns: 1fr; }
+}
 
 /* ---------- Barcode label designer (V0.7 labelDesigner / tagChoice) ---------- */
 .tag-designer-v07 { display: flex; flex-direction: column; gap: 18px; }

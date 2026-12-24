@@ -15,13 +15,14 @@ group('auth', {
 })
 group('settings', {
   publicInfo: 'settings:public', get: 'settings:get', save: 'settings:save', catalog: 'settings:catalog',
+  addCountry: 'settings:add-country', setCountryActive: 'settings:set-country-active',
   addCategory: 'settings:add-category', setCategoryActive: 'settings:set-category-active',
 })
 group('reports', {
   dashboard: 'reports:dashboard', generate: 'reports:generate', audit: 'reports:audit', dailyClose: 'reports:daily-close',
   closings: 'reports:closings', export: 'reports:export',
 })
-group('inventory', { list: 'inventory:list', get: 'inventory:get', adjust: 'inventory:adjust' })
+group('inventory', { list: 'inventory:list', get: 'inventory:get', adjust: 'inventory:adjust', voidItem: 'inventory:void' })
 group('barcode', { resolve: 'barcode:resolve' })
 group('suppliers', {
   list: 'suppliers:list', save: 'suppliers:save', setActive: 'suppliers:set-active',

@@ -35,19 +35,7 @@ const SETTINGS_ENTRIES = [
   { id: 'users', title: 'المستخدمون والأدوار', desc: 'الحسابات والصلاحيات', icon: 'users' },
 ]
 
-const SUB_TITLES = {
-  identity: 'اسم المحل وشعاره ومدة القفل التلقائي بعد الخمول.',
-  templates: 'قالب DOCX لكل تقرير أو القالب الافتراضي مع تنزيل النموذج.',
-  designer: 'تصميم ملصق الباركود: المقاسات والحقول ومعاينة الطباعة.',
-  references: 'أصناف المحل المرجعية وتفعيلها وتعطيلها.',
-  appearance: 'الوضع النهاري والليلي للواجهة.',
-  backup: 'النسخ الاحتياطي والاستعادة والتحقق من سلامة النسخ.',
-  auditLog: 'سجل غير قابل للتعديل لكل حركة مؤثرة على المخزون أو الأرصدة.',
-  setup: 'خطوات تهيئة المحل وما أُنجز منها حتى الآن.',
-  users: 'حسابات العاملين وأدوارهم وصلاحياتهم.',
-}
-
-export default function Settings({ actor, params, navigate }) {
+export default function Settings({ actor, params, navigate, onIdentitySaved }) {
   const toast = useToast()
   const canManage = perm(actor, 'settings.manage')
   const canBackup = perm(actor, 'backup.manage')
@@ -59,16 +47,12 @@ export default function Settings({ actor, params, navigate }) {
   const catalog = useAsync(() => ipc('settings', 'catalog'), [])
 
   const [form, setForm] = useState(null)
-  const [logoError, setLogoError] = useState(null)
-  const fileRef = useRef(null)
   const [saveError, setSaveError] = useState(null)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     if (settings.data && !form) {
       setForm({
-        shopName: settings.data.shopName || '',
-        logoDataUrl: settings.data.logoDataUrl || null,
         theme: settings.data.theme === 'dark' ? 'dark' : 'light',
         lockMinutes: String(settings.data.lockMinutes || 10),
       })
@@ -87,28 +71,6 @@ export default function Settings({ actor, params, navigate }) {
   const [karatBusy, setKaratBusy] = useState(false)
   const karats = catalog.data?.karats || []
 
-  function pickLogo() {
-    setLogoError(null)
-    fileRef.current?.click()
-  }
-
-  function onLogoFile(event) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { setLogoError({ message: 'الشعار يجب أن يكون صورة PNG أو JPEG أو WebP' }); return }
-    if (file.size > MAX_LOGO_BYTES) { setLogoError({ message: 'حجم الصورة يتجاوز 5 ميغابايت. اختر صورة أصغر.' }); return }
-    const reader = new FileReader()
-    reader.onload = () => {
-      const result = String(reader.result || '')
-      if (!/^data:image\/(png|jpeg|webp);base64,/.test(result)) { setLogoError({ message: 'تعذّرت قراءة الصورة' }); return }
-      if (result.length > 7_000_000) { setLogoError({ message: 'حجم الصورة كبير جداً بعد الترميز. اختر صورة أصغر.' }); return }
-      setForm(prev => ({ ...prev, logoDataUrl: result }))
-    }
-    reader.onerror = () => setLogoError({ message: 'تعذّرت قراءة ملف الصورة' })
-    reader.readAsDataURL(file)
-  }
-
   function changeTheme(theme) {
     setForm(prev => ({ ...prev, theme }))
     applyTheme(theme)
@@ -117,38 +79,23 @@ export default function Settings({ actor, params, navigate }) {
   function resetForm() {
     if (!settings.data) return
     setForm({
-      shopName: settings.data.shopName || '',
-      logoDataUrl: settings.data.logoDataUrl || null,
       theme: settings.data.theme === 'dark' ? 'dark' : 'light',
       lockMinutes: String(settings.data.lockMinutes || 10),
     })
     applyTheme(settings.data.theme === 'dark' ? 'dark' : 'light')
-    setLogoError(null)
     setSaveError(null)
   }
 
-  // Saves the whole shop settings row, exactly like the old single form did.
-  async function persist(message = 'حُفظت إعدادات المحل') {
+  async function persist(changes, message) {
     setSaveError(null)
-    const minutes = Number(form.lockMinutes)
-    if (!form.shopName.trim()) { setSaveError({ message: 'أدخل اسم المحل', field: 'shopName' }); return false }
-    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 120) { setSaveError({ message: 'مدة القفل التلقائي بين 1 و120 دقيقة', field: 'lockMinutes' }); return false }
     setSaving(true)
     try {
-      const saved = await ipc('settings', 'save', {
-        shopName: form.shopName.trim(), logoDataUrl: form.logoDataUrl || null, theme: form.theme, lockMinutes: minutes,
-      })
-      applyTheme(saved.theme || form.theme)
-      setForm(prev => ({ ...prev, shopName: saved.shopName, logoDataUrl: saved.logoDataUrl, theme: saved.theme || prev.theme, lockMinutes: String(saved.lockMinutes ?? minutes) }))
+      const saved = await ipc('settings', 'save', changes)
+      if (changes.theme !== undefined) applyTheme(saved.theme)
+      setForm({ theme: saved.theme, lockMinutes: String(saved.lockMinutes) })
       toast.success(message)
       await settings.reload()
-      return true
-    } catch (e) { setSaveError(e); return false } finally { setSaving(false) }
-  }
-
-  async function saveSettings(event) {
-    event.preventDefault()
-    await persist()
+    } catch (e) { setSaveError(e) } finally { setSaving(false) }
   }
 
   async function addCategory(event) {
@@ -249,58 +196,8 @@ export default function Settings({ actor, params, navigate }) {
   if (tab === 'identity') {
     if (settings.loading && !settings.data) return <LoadingState label="جارٍ تحميل الإعدادات…" />
     if (settings.error && !settings.data) return <ErrorState error={settings.error} onRetry={settings.reload} />
-    if (!form) return <LoadingState />
-    return (
-      <div>
-        {subPageHead('هوية المحل')}
-        <form className="panel" onSubmit={saveSettings}>
-          <div className="panel-head"><h2>هوية المحل والدخول</h2></div>
-          <div className="panel-body stack-sm">
-            <InlineError error={saveError} />
-            <div className="form-grid">
-              <Field label="اسم المحل" required hint="يظهر في اللوحة والملصقات والتقارير المطبوعة">
-                <input className="input" value={form.shopName} onChange={e => setForm({ ...form, shopName: e.target.value })} maxLength={80} disabled={!canManage || saving} />
-              </Field>
-            </div>
-
-            <Field label="شعار المحل (اختياري)" hint="PNG أو JPEG أو WebP، حتى 5 ميغابايت. يظهر في الملصقات عند تفعيل خيار «إظهار الشعار».">
-              {logoError ? <InlineError error={logoError} /> : null}
-              <div className="row" style={{ alignItems: 'flex-start' }}>
-                <div className="auth-brand" style={{ width: 110, height: 84, display: 'grid', placeItems: 'center', border: '1px solid var(--border)', borderRadius: 10, background: 'var(--surface)', padding: 6, overflow: 'hidden' }}>
-                  {form.logoDataUrl ? <img src={form.logoDataUrl} alt="شعار المحل" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /> : <span className="muted" style={{ fontSize: 12 }}>لا شعار</span>}
-                </div>
-                <div className="stack-sm" style={{ flex: 1, minWidth: 200 }}>
-                  <div className="row">
-                    <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={onLogoFile} style={{ display: 'none' }} />
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={pickLogo} disabled={!canManage || saving}>اختيار صورة…</button>
-                    {form.logoDataUrl ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => setForm({ ...form, logoDataUrl: null })} disabled={!canManage || saving}>إزالة الشعار</button> : null}
-                  </div>
-                  <span className="muted" style={{ fontSize: 12 }}>تُخزَّن الصورة داخل قاعدة البيانات المحلية المشفّرة ولا تُرسل لأي جهة.</span>
-                </div>
-              </div>
-            </Field>
-
-            <div className="form-grid" style={{ alignItems: 'end' }}>
-              <Field label="القفل التلقائي بعد الخمول (بالدقائق)" required hint="من 1 إلى 120 دقيقة. يُطبّق على الجلسة الحالية فور الحفظ وعلى تسجيلات الدخول اللاحقة.">
-                <input className="input ltr" dir="ltr" type="number" min="1" max="120" step="1" value={form.lockMinutes} onChange={e => setForm({ ...form, lockMinutes: e.target.value.replace(/[^\d]/g, '').slice(0, 3) })} disabled={!canManage || saving} style={{ maxWidth: 140 }} />
-              </Field>
-              <div className="row" style={{ alignItems: 'center' }}>
-                <span className="muted" style={{ fontSize: 12.5 }}>الأصناف النشطة: <b>{settings.data?.categoryCount ?? categories.filter(c => c.active).length}</b></span>
-              </div>
-            </div>
-
-            {canManage ? (
-              <div className="row">
-                <button className="btn btn-primary" disabled={saving}>{saving ? 'جارٍ الحفظ…' : 'حفظ الإعدادات'}</button>
-                <button type="button" className="btn btn-ghost" disabled={saving} onClick={resetForm}>تراجع</button>
-              </div>
-            ) : (
-              <div className="preview-box"><strong>وضع العرض فقط</strong><span className="muted">تعديل إعدادات المحل متاح لمن يملك صلاحية إدارة الإعدادات (المالك).</span></div>
-            )}
-          </div>
-        </form>
-      </div>
-    )
+    if (!settings.data) return <LoadingState />
+    return <ShopIdentity settings={settings.data} canManage={canManage} onBack={backToList} onSaved={onIdentitySaved} />
   }
 
   // ---- المظهر ----
@@ -326,7 +223,7 @@ export default function Settings({ actor, params, navigate }) {
             </span>
             {canManage ? (
               <div className="row">
-                <button type="button" className="btn btn-primary" disabled={saving} onClick={() => persist('حُفظ المظهر')}>{saving ? 'جارٍ الحفظ…' : 'حفظ المظهر'}</button>
+                <button type="button" className="btn btn-primary" disabled={saving} onClick={() => persist({ theme: form.theme }, 'حُفظ المظهر')}>{saving ? 'جارٍ الحفظ…' : 'حفظ المظهر'}</button>
                 <button type="button" className="btn btn-ghost" disabled={saving} onClick={resetForm}>تراجع</button>
               </div>
             ) : (
@@ -407,6 +304,8 @@ export default function Settings({ actor, params, navigate }) {
               </form>
             ) : null}
 
+            <CountriesPanel catalog={catalog} canManage={canManage} />
+
             <section className="panel">
               <div className="panel-head">
                 <h2>العيارات ({karats.length})</h2>
@@ -486,8 +385,27 @@ export default function Settings({ actor, params, navigate }) {
   // ---- المستخدمون والأدوار ----
   if (tab === 'users') {
     return (
-      <div>
+      <div className="stack">
         {subPageHead('المستخدمون والأدوار')}
+        {canManage && (
+          <section className="panel">
+            <div className="panel-head"><h2>القفل التلقائي</h2></div>
+            {form ? (
+              <form className="panel-body stack-sm" onSubmit={event => {
+                event.preventDefault()
+                persist({ lockMinutes: Number(form.lockMinutes) }, 'حُفظت مدة القفل التلقائي')
+              }}>
+                <InlineError error={saveError} />
+                <Field label="القفل التلقائي بعد الخمول (بالدقائق)" hint="من 1 إلى 120 دقيقة. يُطبّق على الجلسة الحالية فور الحفظ وعلى تسجيلات الدخول اللاحقة.">
+                  <input className="input" type="number" min={1} max={120} step={1} required
+                    value={form.lockMinutes} onChange={event => setForm({ ...form, lockMinutes: event.target.value })}
+                    disabled={saving} style={{ maxWidth: 140 }} />
+                </Field>
+                <div className="row"><button className="btn btn-primary" disabled={saving}>{saving ? 'جارٍ الحفظ…' : 'حفظ مدة القفل'}</button></div>
+              </form>
+            ) : settings.error ? <ErrorState error={settings.error} onRetry={settings.reload} /> : <LoadingState />}
+          </section>
+        )}
         {canAccess ? <Access actor={actor} embedded /> : (
           <EmptyState icon="◇" title="لا تملك صلاحية إدارة المستخدمين والأدوار" hint="إدارة الحسابات متاحة لمن يملك صلاحية إدارة المستخدمين (المالك)." />
         )}
@@ -526,6 +444,173 @@ export default function Settings({ actor, params, navigate }) {
           </button>
         ))}
       </div>
+    </div>
+  )
+}
+
+function CountriesPanel({ catalog, canManage }) {
+  const toast = useToast()
+  const [name, setName] = useState('')
+  const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const countries = catalog.data?.countries || []
+
+  async function save(country) {
+    setError(null)
+    setBusy(true)
+    try {
+      if (country) {
+        await ipc('settings', 'setCountryActive', { id: country.id, active: !country.active })
+        toast.success(country.active ? 'عُطّل بلد المنشأ' : 'فُعّل بلد المنشأ')
+      } else {
+        await ipc('settings', 'addCountry', { name: name.trim() })
+        setName('')
+        toast.success('حُفظ بلد المنشأ')
+      }
+      await catalog.reload()
+    } catch (e) { setError(e) } finally { setBusy(false) }
+  }
+
+  return (
+    <section className="panel">
+      <div className="panel-head"><h2>بلدان المنشأ ({countries.length})</h2></div>
+      <div className="panel-body stack-sm">
+        <InlineError error={error} />
+        {catalog.loading && !catalog.data ? <LoadingState /> : catalog.error && !catalog.data ? <ErrorState error={catalog.error} onRetry={catalog.reload} /> : (
+          <>
+            {countries.length ? (
+              <div className="table-wrap">
+                <table className="table table-compact">
+                  <thead><tr><th>بلد المنشأ</th><th>الحالة</th>{canManage && <th>الإجراء</th>}</tr></thead>
+                  <tbody>{countries.map(country => (
+                    <tr key={country.id}>
+                      <td>{country.name}</td>
+                      <td><StatusPill tone={country.active ? 'success' : 'muted'}>{country.active ? 'نشط' : 'معطّل'}</StatusPill></td>
+                      {canManage && <td><button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => save(country)}>{country.active ? 'تعطيل' : 'تفعيل'}</button></td>}
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            ) : <p className="muted">لا توجد بلدان منشأ مسجّلة.</p>}
+            {canManage && <form className="stack-sm" onSubmit={event => { event.preventDefault(); save() }}>
+              <Field label="اسم بلد المنشأ">
+                <input className="input" value={name} onChange={event => setName(event.target.value)} maxLength={40} required disabled={busy} />
+              </Field>
+              <div className="row"><button className="btn btn-primary" disabled={busy || !name.trim()}>إضافة منشأ</button></div>
+            </form>}
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function ShopIdentity({ settings, canManage, onBack, onSaved }) {
+  const toast = useToast()
+  const fileRef = useRef(null)
+  const [shopName, setShopName] = useState(settings.shopName || '')
+  const [logoDataUrl, setLogoDataUrl] = useState(settings.logoDataUrl || null)
+  const [logoError, setLogoError] = useState(null)
+  const [saveError, setSaveError] = useState(null)
+  const [reading, setReading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const busy = reading || saving
+
+  async function onLogoFile(event) {
+    const input = event.currentTarget
+    const file = input.files[0]
+    if (!file) return
+    setLogoError(null)
+    setReading(true)
+    try {
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > MAX_LOGO_BYTES) {
+        throw new Error('اختر صورة PNG أو JPG أو WebP حتى 5 ميغابايت')
+      }
+      const image = await createImageBitmap(file)
+      try {
+        const scale = Math.min(1, 480 / Math.max(image.width, image.height))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(image.width * scale))
+        canvas.height = Math.max(1, Math.round(image.height * scale))
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
+        const logo = canvas.toDataURL('image/png')
+        if (input.isConnected && input.files[0] === file) setLogoDataUrl(logo)
+      } finally {
+        image.close()
+      }
+    } catch {
+      input.value = ''
+      setLogoError({ message: 'تعذّر تحميل الشعار. اختر صورة PNG أو JPG أو WebP صالحة حتى 5 ميغابايت.' })
+    } finally {
+      setReading(false)
+    }
+  }
+
+  function clearLogo() {
+    fileRef.current.value = ''
+    setLogoError(null)
+    setLogoDataUrl(null)
+  }
+
+  async function saveIdentity(event) {
+    event.preventDefault()
+    if (!canManage || busy) return
+    const name = shopName.trim()
+    if (!name) { setSaveError({ message: 'أدخل اسم المحل' }); return }
+    setSaveError(null)
+    setSaving(true)
+    try {
+      const saved = await ipc('settings', 'save', { shopName: name, logoDataUrl })
+      setShopName(saved.shopName)
+      setLogoDataUrl(saved.logoDataUrl)
+      if (fileRef.current) fileRef.current.value = ''
+      setLogoError(null)
+      onSaved?.(saved)
+      toast.success('حُفظ اسم المحل وشعاره')
+    } catch (error) {
+      setSaveError(error)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="shop-identity">
+      <PageHeader title="هوية المحل" actions={(
+        <button type="button" className="btn btn-secondary" onClick={onBack}>
+          <Icon name="back" /> كل الإعدادات
+        </button>
+      )} />
+      <form className="shop-identity-grid" onSubmit={saveIdentity}>
+        <section className="panel stack">
+          <h2>اسم المحل وشعاره</h2>
+          <Field label="اسم المحل">
+            <input className="input" name="shop" value={shopName} onChange={event => setShopName(event.target.value)}
+              maxLength={80} required disabled={!canManage || saving} />
+          </Field>
+          <Field label="ملف الشعار">
+            <input ref={fileRef} className="input" type="file" accept=".png,.jpg,.jpeg,.webp"
+              onChange={onLogoFile} disabled={!canManage || busy} aria-describedby="shop-logo-limit" />
+          </Field>
+          <small className="muted" id="shop-logo-limit">PNG أو JPG أو WebP حتى 5 ميغابايت</small>
+          <InlineError error={logoError} />
+          <InlineError error={saveError} />
+          {canManage ? (
+            <div className="row">
+              <button className="btn btn-primary" disabled={busy}>{saving ? 'جارٍ الحفظ…' : 'حفظ الهوية'}</button>
+              <button type="button" className="btn btn-ghost shop-logo-remove" onClick={clearLogo} disabled={busy}>إزالة الشعار</button>
+            </div>
+          ) : <p className="muted">تعديل هوية المحل متاح للمالك.</p>}
+        </section>
+        <section className="panel stack">
+          <h2>المعاينة</h2>
+          <div className="shop-identity-preview">
+            {logoDataUrl ? <img src={logoDataUrl} alt="شعار المحل" /> : <Icon name="gem" />}
+            <strong>{shopName}</strong>
+          </div>
+          <p className="muted">يظهر الشعار في القائمة وملصقات الباركود وقوالب Word التي تتضمن الشعار.</p>
+        </section>
+      </form>
     </div>
   )
 }

@@ -36,6 +36,8 @@ export default function Receiving({ actor, params, navigate, embedded }) {
   const [error, setError] = useState(null)
   const [form, setForm] = useState({ supplierId: '', agreement: 'gold', expectedTotalText: '', notes: '', feeText: '', expectedCount: '' })
   const [line, setLine] = useState({ karat: '21', categoryId: '', countryId: '', mode: 'auto', grossText: '', otherText: '0', externalBarcode: '', notes: '' })
+  const [editingLine, setEditingLine] = useState(null)
+  const pieceFormRef = useRef(null)
   const [ack, setAck] = useState({ diff: false, conversion: false, reason: '' })
   const [postResult, setPostResult] = useState(null)
   const [diffPrompt, setDiffPrompt] = useState(null)
@@ -144,15 +146,34 @@ export default function Receiving({ actor, params, navigate, embedded }) {
     try {
       const data = await ipc('receiving', 'addLine', {
         id: draftId, categoryId: line.categoryId, karat: Number(line.karat),
+        ...(editingLine ? { lineId: editingLine.id, version: editingLine.version } : {}),
         grossText: line.grossText, otherText: line.otherText || '0',
         externalBarcode: line.mode === 'external' ? line.externalBarcode.trim() : undefined,
         countryId: line.countryId || undefined,
         notes: line.notes || undefined,
       })
       setReview(data)
+      setEditingLine(null)
       setLine(prev => ({ ...prev, grossText: '', otherText: '0', externalBarcode: '', notes: '' }))
-      toast.success('تمت إضافة القطعة')
+      toast.success(editingLine ? 'حُفظ تعديل القطعة في المسودة' : 'تمت إضافة القطعة')
     } catch (e) { setError(e) } finally { setBusy(false) }
+  }
+
+  function editPiece(piece) {
+    setEditingLine({ id: piece.id, version: draft.version, previousForm: line })
+    setError(null)
+    setLine({
+      karat: String(piece.karat), categoryId: piece.categoryId, countryId: piece.countryId || '',
+      mode: piece.externalBarcode ? 'external' : 'auto', externalBarcode: piece.externalBarcode || '',
+      grossText: piece.gross, otherText: piece.other, notes: piece.notes || '',
+    })
+    pieceFormRef.current?.querySelector('select')?.focus()
+  }
+
+  function cancelEditingLine() {
+    setLine(editingLine.previousForm)
+    setEditingLine(null)
+    setError(null)
   }
 
   async function removePiece(lineId) {
@@ -160,6 +181,7 @@ export default function Receiving({ actor, params, navigate, embedded }) {
     setBusy(true)
     try {
       setReview(await ipc('receiving', 'removeLine', { id: draftId, lineId }))
+      toast.success('حُذفت القطعة من المسودة')
     } catch (e) { setError(e) } finally { setBusy(false) }
   }
 
@@ -255,24 +277,27 @@ export default function Receiving({ actor, params, navigate, embedded }) {
         <div className="stack">
           <section className="panel pad">
             <div className="between">
-              <h2>القيم المشتركة</h2>
-              <button type="button" className="btn btn-ghost" onClick={() => setStep(1)}><Icon name="back"/> بيانات المورد</button>
+              <h2>{editingLine ? 'تعديل قطعة في المسودة' : 'القيم المشتركة'}</h2>
+              <button type="button" className="btn btn-ghost" onClick={() => setStep(1)} disabled={busy || Boolean(editingLine)}><Icon name="back"/> بيانات المورد</button>
             </div>
-            <form className="stack" style={{ marginTop: 14 }} onSubmit={addPiece}>
+            <form ref={pieceFormRef} className="stack" style={{ marginTop: 14 }} onSubmit={addPiece}>
               <div className="grid4">
                 <Field label="العيار">
                   <select className="select" value={line.karat} onChange={e => setLine({ ...line, karat: e.target.value })}>
+                    {!karatChoices.includes(Number(line.karat)) && <option disabled value={line.karat}>{line.karat} (موقوف)</option>}
                     {karatChoices.map(k => <option key={k} value={String(k)}>{k}</option>)}
                   </select>
                 </Field>
                 <Field label="الصنف">
                   <select className="select" value={line.categoryId} onChange={e => setLine({ ...line, categoryId: e.target.value })}>
+                    {line.categoryId && !categories.some(c => c.id === line.categoryId) && <option disabled value={line.categoryId}>صنف معطّل</option>}
                     {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
                 </Field>
                 <Field label="بلد المنشأ">
                   <select className="select" value={line.countryId} onChange={e => setLine({ ...line, countryId: e.target.value })}>
                     <option value="">—</option>
+                    {line.countryId && !countries.some(c => c.id === line.countryId) && <option disabled value={line.countryId}>منشأ معطّل</option>}
                     {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
                 </Field>
@@ -305,7 +330,10 @@ export default function Receiving({ actor, params, navigate, embedded }) {
               <InlineError error={error} />
               <div className="between">
                 <span className="muted small">الباركود الداخلي التالي: <span className="code">{review?.nextItemCode || '—'}</span></span>
-                <button className="btn btn-primary" disabled={busy}><Icon name="plus"/> إضافة القطعة التالية</button>
+                <div className="row">
+                  {editingLine && <button type="button" className="btn btn-secondary" disabled={busy} onClick={cancelEditingLine}>تراجع</button>}
+                  <button className="btn btn-primary" disabled={busy || !editable}><Icon name={editingLine ? 'check' : 'plus'}/>{editingLine ? 'حفظ تعديل القطعة' : 'إضافة القطعة التالية'}</button>
+                </div>
               </div>
             </form>
           </section>
@@ -315,14 +343,14 @@ export default function Receiving({ actor, params, navigate, embedded }) {
               <h2>القطع المسجلة</h2>
               <span className="pill">مسودة محفوظة محلياً</span>
             </div>
-            <DraftTable lines={lines} editable={editable} onRemove={removePiece} />
+            <DraftTable lines={lines} editable={editable} busy={busy || Boolean(editingLine)} onEdit={editPiece} onRemove={removePiece} />
           </section>
 
           <div className="stickyfoot">
             <div><span className="muted small">العدد</span> <b>{lines.length}</b></div>
             <div><span className="muted small">الوزن الصافي</span> <b className="num">{fmtWeight(totals?.netMg || 0)} غ</b></div>
             <div><span className="muted small">الأجور</span> <b className="num">{canFee ? fmtIqd(draft?.feeIqd || 0, false) + ' د.ع' : '—'}</b></div>
-            <button type="button" className="btn btn-gold" onClick={() => setStep(3)} disabled={!lines.length}><Icon name="check"/> مراجعة الوجبة</button>
+            <button type="button" className="btn btn-gold" onClick={() => setStep(3)} disabled={!lines.length || busy || Boolean(editingLine)}><Icon name="check"/> مراجعة الوجبة</button>
           </div>
         </div>
       ) : null}
@@ -516,7 +544,7 @@ export default function Receiving({ actor, params, navigate, embedded }) {
 // ---------------------------------------------------------------------------
 // draftTable() — the pieces registered in the current batch.
 // ---------------------------------------------------------------------------
-function DraftTable({ lines, editable, onRemove }) {
+function DraftTable({ lines, editable, busy, onEdit, onRemove }) {
   if (!lines.length) {
     return <EmptyState title="لا توجد قطع في الوجبة" hint="أدخل الوزن وأضف القطعة الأولى" />
   }
@@ -531,7 +559,10 @@ function DraftTable({ lines, editable, onRemove }) {
               <td>{l.categoryName}</td><td><bdi>{l.karat}</bdi></td>
               <td><bdi>{fmtWeight(l.grossMg)}</bdi></td><td><bdi>{fmtWeight(l.otherMg)}</bdi></td>
               <td><bdi>{fmtWeight(l.netMg)}</bdi></td>
-              <td>{editable ? <button type="button" className="btn btn-ghost btn-danger btn-sm" onClick={() => onRemove(l.id)}><Icon name="close"/> حذف</button> : null}</td>
+              <td>{editable && <div className="row">
+                <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => onEdit(l)}><Icon name="edit"/> تعديل</button>
+                <button type="button" className="btn btn-danger btn-sm" disabled={busy} onClick={() => onRemove(l.id)}><Icon name="close"/> حذف</button>
+              </div>}</td>
             </tr>
           ))}
         </tbody>

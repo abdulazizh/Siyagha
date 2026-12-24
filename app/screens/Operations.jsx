@@ -8,7 +8,7 @@ import Icon from '../lib/icons'
 const TYPE_OPTIONS = [
   ['', 'كل الأنواع'], ['RECEIPT', 'استلام وجبة'], ['OPENING_ITEMS', 'مخزون افتتاحي'], ['SALE', 'بيع'], ['SCRAP', 'إدخال كسر'],
   ['PURE_RECEIPT', 'إدخال خالص 24'], ['MELT', 'صهر'], ['SETTLEMENT', 'تسديد مورد'], ['SUPPLIER_RETURN', 'إرجاع للمورد'],
-  ['OPENING_SUPPLIER', 'رصيد افتتاحي لمورد'], ['ADJUSTMENT', 'تصحيح وزن'], ['REVERSAL', 'عكس عملية'],
+  ['OPENING_SUPPLIER', 'رصيد افتتاحي لمورد'], ['ADJUSTMENT', 'تصحيح مخزون'], ['REVERSAL', 'عكس عملية'],
 ]
 
 export default function Operations({ actor, params, embedded }) {

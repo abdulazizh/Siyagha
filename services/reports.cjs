@@ -20,6 +20,7 @@ const OPERATION_TYPE_LABELS = {
 const SUPPLIER_ENTRY_LABELS = {
   OPENING: 'رصيد افتتاحي', RECEIPT_DEBT: 'دين استلام (24)', FEE_CHARGE: 'أجر استلام',
   SETTLEMENT_GOLD: 'تسديد ذهب 24', SETTLEMENT_FEE: 'تسديد أجر', RETURN_GOLD: 'إرجاع بضاعة (دين)',
+  ITEM_VOID_DEBT: 'إلغاء دين قطعة أُدخلت بالخطأ',
   RETURN_FEE_REDUCTION: 'تخفيض أجر بالإرجاع',
 }
 

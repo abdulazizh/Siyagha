@@ -67,7 +67,7 @@ module.exports = function createSettings(ctx) {
     return db.read(async q => ({
       categories: (await q.all('SELECT id, name, active, sort_order FROM categories ORDER BY sort_order, name')).map(row => ({ id: row.id, name: row.name, active: Boolean(row.active), sortOrder: row.sort_order })),
       karats: (await q.all('SELECT id, karat, name, active, sort_order FROM karats ORDER BY sort_order, karat')).map(row => ({ id: row.id, karat: Number(row.karat), name: row.name, active: Boolean(row.active), sortOrder: row.sort_order })),
-      countries: await q.all('SELECT id, name, active FROM countries WHERE active = 1 ORDER BY sort_order, name'),
+      countries: (await q.all('SELECT id, name, active FROM countries ORDER BY sort_order, name')).map(row => ({ ...row, active: Boolean(row.active) })),
     }))
   }
 
@@ -101,6 +101,36 @@ module.exports = function createSettings(ctx) {
       await q.run('UPDATE categories SET active = ? WHERE id = ?', [active, categoryId])
       await audit(q, ctx, { actorId: actor.id, action: active ? 'CATEGORY_ENABLED' : 'CATEGORY_DISABLED', entityType: 'category', entityId: categoryId, before: { active: Boolean(category.active) }, after: { active: Boolean(active) } })
       return { id: categoryId, name: category.name, active: Boolean(active) }
+    })
+  }
+
+  async function addCountry(actor, input = {}) {
+    requirePermission(actor, 'settings.manage')
+    const name = cleanText(input.name, { max: 40, optional: false })
+    return db.tx(async q => {
+      const existing = await q.get('SELECT id, active FROM countries WHERE name = ?', [name])
+      if (existing?.active) fail('CONFLICT', 'بلد المنشأ موجود مسبقاً', { field: 'name' })
+      const countryId = existing?.id || id()
+      if (existing) {
+        await q.run('UPDATE countries SET active = 1 WHERE id = ?', [countryId])
+      } else {
+        const sort = Number(await q.scalar('SELECT coalesce(max(sort_order),0)+1 FROM countries'))
+        await q.run('INSERT INTO countries(id, name, active, sort_order) VALUES (?,?,1,?)', [countryId, name, sort])
+      }
+      await audit(q, ctx, { actorId: actor.id, action: existing ? 'COUNTRY_ENABLED' : 'COUNTRY_ADDED', entityType: 'country', entityId: countryId, after: { name, active: true } })
+      return { id: countryId, name, active: true }
+    })
+  }
+
+  async function setCountryActive(actor, input = {}) {
+    requirePermission(actor, 'settings.manage')
+    const active = Boolean(input.active)
+    return db.tx(async q => {
+      const country = await q.get('SELECT id, name, active FROM countries WHERE id = ?', [input.id || ''])
+      if (!country) fail('NOT_FOUND', 'بلد المنشأ غير موجود', { field: 'id' })
+      await q.run('UPDATE countries SET active = ? WHERE id = ?', [Number(active), country.id])
+      await audit(q, ctx, { actorId: actor.id, action: active ? 'COUNTRY_ENABLED' : 'COUNTRY_DISABLED', entityType: 'country', entityId: country.id, before: { active: Boolean(country.active) }, after: { active } })
+      return { id: country.id, name: country.name, active }
     })
   }
 
@@ -141,5 +171,5 @@ module.exports = function createSettings(ctx) {
     })
   }
 
-  return { publicInfo, get, save, catalog, addCategory, setCategoryActive, setKaratActive, addKarat }
+  return { publicInfo, get, save, catalog, addCategory, setCategoryActive, addCountry, setCountryActive, setKaratActive, addKarat }
 }

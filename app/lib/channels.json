@@ -15,6 +15,8 @@
     "get": "settings:get",
     "save": "settings:save",
     "catalog": "settings:catalog",
+    "addCountry": "settings:add-country",
+    "setCountryActive": "settings:set-country-active",
     "addCategory": "settings:add-category",
     "setCategoryActive": "settings:set-category-active",
     "addKarat": "settings:add-karat",
@@ -33,6 +35,7 @@
   "inventory": {
     "list": "inventory:list",
     "get": "inventory:get",
+    "voidItem": "inventory:void",
     "adjust": "inventory:adjust"
   },
   "barcode": {

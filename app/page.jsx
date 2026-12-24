@@ -52,7 +52,8 @@ function allowedRoutesFor(actor) {
 function AppShell({ session, onSession, onRefresh }) {
   const toast = useToast()
   const actor = session.actor
-  const [shopName, setShopName] = useState(session.shopName || 'محل الصياغة')
+  const [identity, setIdentity] = useState(null)
+  const shopName = identity?.shopName || session.shopName || 'محل الصياغة'
   const [theme, setTheme] = useState('light')
   const [privacy, setPrivacyOn] = useState(false)
   const [drawer, setDrawer] = useState(false)
@@ -65,6 +66,14 @@ function AppShell({ session, onSession, onRefresh }) {
   const contentRef = useRef(null)
   const navRef = useRef(nav)
   navRef.current = nav
+
+  useEffect(() => {
+    let active = true
+    ipc('settings', 'publicInfo').then(saved => {
+      if (active) setIdentity(current => current ?? saved)
+    }).catch(() => { /* The session provides the shop name if loading fails. */ })
+    return () => { active = false }
+  }, [])
 
   const routes = useMemo(() => allowedRoutesFor(actor), [actor])
   const navRoutes = useMemo(() => routes.filter(r => r.id !== 'labels'), [routes])
@@ -193,7 +202,7 @@ function AppShell({ session, onSession, onRefresh }) {
       case 'stocktake': screen = <Stocktake {...props} />; break
       case 'reports': screen = <Reports {...props} />; break
       case 'labels': screen = <Labels {...props} />; break
-      case 'settings': screen = <Settings {...props} />; break
+      case 'settings': screen = <Settings {...props} onIdentitySaved={setIdentity} />; break
       default: screen = <EmptyState title="الشاشة غير متاحة" />
     }
     return <div key={`${currentRoute}:${nav.nonce}`}>{screen}</div>
@@ -208,7 +217,7 @@ function AppShell({ session, onSession, onRefresh }) {
       {drawer && <button type="button" aria-label="إغلاق القائمة" className="drawer-cover" onClick={() => setDrawer(false)} />}
       <aside id="navigation" className="sidebar" aria-label="القائمة الجانبية">
         <div className="brand">
-          <BrandMark />
+          {identity?.logoDataUrl ? <img className="sidebar-shop-logo" src={identity.logoDataUrl} alt="شعار المحل" /> : <BrandMark />}
           <div className="brand-text">
             <strong title={shopName}>{shopName}</strong>
           </div>

@@ -46,7 +46,7 @@ module.exports = function createReceiving(ctx) {
     for (const line of lines) {
       const value = line.external_barcode
       if (!value) continue
-      const existing = await q.get('SELECT id FROM item_barcodes WHERE value = ? OR (lookup_value = ? AND scannable = 1) LIMIT 1', [value, value])
+      const existing = await q.get("SELECT id FROM item_barcodes WHERE (value = ? OR (lookup_value = ? AND scannable = 1)) AND (type = 'INTERNAL' OR coalesce(reason, '') <> 'ITEM_VOIDED') LIMIT 1", [value, value])
       if ((duplicates.get(value) || 0) > 1) conflicts.push({ lineNo: line.line_no, externalBarcode: value, message: 'الباركود الخارجي مكرر داخل الوجبة؛ سيُستخدم الملصق الداخلي' })
       else if (existing) conflicts.push({ lineNo: line.line_no, externalBarcode: value, message: 'الباركود الخارجي مستخدم لقطعة أخرى؛ سيُستخدم الملصق الداخلي' })
     }
@@ -241,6 +241,11 @@ module.exports = function createReceiving(ctx) {
       if (!(await activeKarats(q)).includes(karat)) fail('INVALID_INPUT', 'العيار غير مفعّل في الإعدادات', { field: 'karat' })
       const op = await loadDraft(q, input.id)
       if (op.status !== 'DRAFT') fail('CONFLICT', 'لا يمكن تعديل وجبة معتمدة أو ملغاة')
+      const previous = input.lineId ? await q.get('SELECT * FROM receipt_draft_lines WHERE id = ? AND operation_id = ?', [input.lineId, op.id]) : null
+      if (input.lineId && !previous) fail('NOT_FOUND', 'السطر غير موجود', { field: 'lineId' })
+      if (previous && input.version !== undefined && Number(input.version) !== Number(op.version)) {
+        fail('CONFLICT', 'تغيّرت الوجبة. أعد فتحها قبل تعديل القطعة.')
+      }
       const category = await q.get('SELECT * FROM categories WHERE id = ?', [input.categoryId])
       if (!category || !category.active) fail('INVALID_INPUT', 'اختر صنفاً فعالاً', { field: 'categoryId' })
       let countryId = null
@@ -249,17 +254,22 @@ module.exports = function createReceiving(ctx) {
         if (!country || !country.active) fail('INVALID_INPUT', 'بلد المنشأ غير معروف', { field: 'countryId' })
         countryId = country.id
       }
-      const count = Number(await q.scalar('SELECT count(*) FROM receipt_draft_lines WHERE operation_id = ?', [op.id]))
-      if (count >= 500) fail('INVALID_INPUT', 'الحد الأقصى 500 سطر في الوجبة الواحدة')
-      const lineNo = Number(await q.scalar('SELECT coalesce(max(line_no),0)+1 FROM receipt_draft_lines WHERE operation_id = ?', [op.id]))
-      const lineId = id()
-      await q.run(
-        `INSERT INTO receipt_draft_lines(id, operation_id, line_no, category_id, karat, gross_mg, other_mg, external_barcode, country_id, notes)
-         VALUES (?,?,?,?,?,?,?,?,?,?)`,
-        [lineId, op.id, lineNo, category.id, karat, grossMg, otherMg, externalBarcode, countryId, cleanText(input.notes, { max: 200 })],
-      )
+      const notes = cleanText(input.notes, { max: 200 })
+      const values = [category.id, karat, grossMg, otherMg, externalBarcode, countryId, notes]
+      let lineNo = previous?.line_no
+      if (previous) {
+        await q.run('UPDATE receipt_draft_lines SET category_id = ?, karat = ?, gross_mg = ?, other_mg = ?, external_barcode = ?, country_id = ?, notes = ? WHERE id = ?', [...values, previous.id])
+      } else {
+        const count = Number(await q.scalar('SELECT count(*) FROM receipt_draft_lines WHERE operation_id = ?', [op.id]))
+        if (count >= 500) fail('INVALID_INPUT', 'الحد الأقصى 500 سطر في الوجبة الواحدة')
+        lineNo = Number(await q.scalar('SELECT coalesce(max(line_no),0)+1 FROM receipt_draft_lines WHERE operation_id = ?', [op.id]))
+        await q.run(
+          `INSERT INTO receipt_draft_lines(id, operation_id, line_no, category_id, karat, gross_mg, other_mg, external_barcode, country_id, notes)
+           VALUES (?,?,?,?,?,?,?,?,?,?)`, [id(), op.id, lineNo, ...values],
+        )
+      }
       await q.run('UPDATE operations SET version = version + 1 WHERE id = ?', [op.id])
-      await audit(q, ctx, { actorId: actor.id, action: 'RECEIPT_LINE_ADDED', entityType: 'operation', entityId: op.id, operationId: op.id, after: { lineNo, category: category.name, karat, grossMg, otherMg, externalBarcode } })
+      await audit(q, ctx, { actorId: actor.id, action: previous ? 'RECEIPT_LINE_UPDATED' : 'RECEIPT_LINE_ADDED', entityType: 'operation', entityId: op.id, operationId: op.id, before: previous, after: { lineNo, category: category.name, karat, grossMg, otherMg, externalBarcode, countryId, notes } })
       const updated = await loadDraft(q, op.id)
       return buildReview(q, updated)
     })
@@ -448,7 +458,7 @@ module.exports = function createReceiving(ctx) {
           [id(), itemId, itemCode, itemCode, 'INTERNAL', supplierId, 'CODE128', now])
         let externalScannable = false, externalConflict = false
         if (line.external_barcode) {
-          const existing = await q.get('SELECT 1 AS x FROM item_barcodes WHERE value = ? OR lookup_value = ? LIMIT 1', [line.external_barcode, line.external_barcode])
+          const existing = await q.get("SELECT 1 AS x FROM item_barcodes WHERE (value = ? OR lookup_value = ?) AND (type = 'INTERNAL' OR coalesce(reason, '') <> 'ITEM_VOIDED') LIMIT 1", [line.external_barcode, line.external_barcode])
           const duplicated = (duplicateExternals.get(line.external_barcode) || 0) > 1
           if (existing || duplicated) {
             externalConflict = true

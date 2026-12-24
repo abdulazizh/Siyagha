@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
-import { ipc, fmtWeight, fmtIqd, perm, isPrivate } from '../lib/api'
+import { ipc, fmtIqd, perm, isPrivate } from '../lib/api'
 import { PageHeader, LoadingState, ErrorState, EmptyState, Modal, useAsync } from '../lib/ui'
 import Icon from '../lib/icons'
 
@@ -42,12 +42,30 @@ function hasSaleDraft(actorId) {
 
 // The prototype masks every figure in privacy mode; the unit stays beside the
 // number in grams ("غ") and Iraqi dinar ("د.ع").
+const counts = new Intl.NumberFormat('en-US')
+const gramWeights = new Intl.NumberFormat('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
+
 function visibleNumber(value) {
-  return isPrivate() ? '•••' : value
+  return isPrivate() ? '•••' : counts.format(value ?? 0)
+}
+
+function dashboardWeight(mg) {
+  if (isPrivate()) return '•••'
+  return mg == null || !Number.isFinite(Number(mg)) ? '—' : gramWeights.format(Number(mg) / 1000)
+}
+
+function WeightReading({ mg }) {
+  const [whole, fraction] = dashboardWeight(mg).split('.')
+  return (
+    <span className="card-reading">
+      <bdi dir="ltr">{whole}{fraction && <span className="weight-fraction">.{fraction}</span>}</bdi>
+      <span>غرام</span>
+    </span>
+  )
 }
 
 function Grams({ mg }) {
-  return <span className="measure"><bdi className="num">{fmtWeight(mg)}</bdi> غ</span>
+  return <span className="measure"><bdi className="num">{dashboardWeight(mg)}</bdi> غ</span>
 }
 
 function Iq({ value }) {
@@ -178,7 +196,7 @@ export default function Dashboard({ actor, navigate }) {
         <div className="overview">
           <button type="button" className="home-card available" aria-haspopup="dialog" onClick={() => setModal('balance')}>
             <span className="card-heading"><Icon name="gem" /><span>الإجمالي الكلي</span><Icon name="chev" /></span>
-            <span className="card-reading"><bdi>{fmtWeight(data.totalWithScrapMg)}</bdi> غرام</span>
+            <WeightReading mg={data.totalWithScrapMg} />
             <span className="card-context">
               <span>المتاح للبيع <Grams mg={available.netMg} /></span>
               <span>الكسر <Grams mg={data.scrapMg} /></span>
@@ -193,7 +211,7 @@ export default function Dashboard({ actor, navigate }) {
 
           <button type="button" className="home-card day-sales" aria-haspopup="dialog" onClick={() => setModal('sales')}>
             <span className="card-heading"><Icon name="scan" /><span>مبيعات اليوم</span><Icon name="chev" /></span>
-            <span className="card-reading"><bdi>{fmtWeight(data.todaySales.totalWeightMg)}</bdi> غرام</span>
+            <WeightReading mg={data.todaySales.totalWeightMg} />
             <span className="card-context">
               <span>القطع المباعة <bdi>{visibleNumber(soldPieces)}</bdi></span>
               <span><Iq value={data.todaySales.totalIqd} /></span>
@@ -202,7 +220,7 @@ export default function Dashboard({ actor, navigate }) {
 
           <button type="button" className="home-card day-receipts" aria-haspopup="dialog" onClick={() => setModal('received')}>
             <span className="card-heading"><Icon name="box" /><span>استلام اليوم</span><Icon name="chev" /></span>
-            <span className="card-reading"><bdi>{fmtWeight(data.receipts.weight)}</bdi> غرام</span>
+            <WeightReading mg={data.receipts.weight} />
             <span className="card-context">
               <span>عدد القطع <bdi>{visibleNumber(data.receipts.pieces)}</bdi></span>
               <span>عدد الوجبات <bdi>{visibleNumber(data.receipts.batches)}</bdi></span>
@@ -238,7 +256,7 @@ export default function Dashboard({ actor, navigate }) {
                       onClick={openCategory(category.id)} onKeyDown={rowKeys(openCategory(category.id))}>
                       <td>{category.name}</td>
                       <td><bdi>{visibleNumber(category.total.count)}</bdi></td>
-                      <td><bdi className="num">{fmtWeight(category.total.netMg)}</bdi></td>
+                      <td><bdi className="num">{dashboardWeight(category.total.netMg)}</bdi></td>
                       <td><Icon name="chev" /></td>
                     </tr>
                   ))}
@@ -249,7 +267,7 @@ export default function Dashboard({ actor, navigate }) {
                     onKeyDown={rowKeys(() => navigate('inventory', { status: 'AVAILABLE' }))}>
                     <th scope="row">الإجمالي</th>
                     <td><bdi>{visibleNumber(available.count)}</bdi></td>
-                    <td><bdi className="num">{fmtWeight(available.netMg)}</bdi></td>
+                    <td><bdi className="num">{dashboardWeight(available.netMg)}</bdi></td>
                     <td><Icon name="chev" /></td>
                   </tr>
                 </tfoot>
@@ -285,9 +303,9 @@ export default function Dashboard({ actor, navigate }) {
                         onKeyDown={grade.count ? rowKeys(openGrade(grade.karat)) : undefined}>
                         <td><span className="assay">عيار <bdi>{grade.karat}</bdi></span></td>
                         <td><bdi>{visibleNumber(grade.count)}</bdi></td>
-                        <td><bdi className="num">{fmtWeight(grade.netMg)}</bdi></td>
-                        <td><bdi>{fmtWeight(grade.grossMg)}</bdi></td>
-                        <td><bdi>{fmtWeight(grade.otherMg)}</bdi></td>
+                        <td><bdi className="num">{dashboardWeight(grade.netMg)}</bdi></td>
+                        <td><bdi>{dashboardWeight(grade.grossMg)}</bdi></td>
+                        <td><bdi>{dashboardWeight(grade.otherMg)}</bdi></td>
                         <td>{grade.count ? <Icon name="chev" /> : null}</td>
                       </tr>
                     ))}
@@ -346,7 +364,7 @@ export default function Dashboard({ actor, navigate }) {
                         <td><span className="code-chip">{op.number}</span></td>
                         <td><bdi>{opWhen(op)}</bdi></td>
                         <td>{op.itemCount ? visibleNumber(Math.abs(op.itemCount)) : '—'}</td>
-                        <td>{op.weightMg ? <bdi className="num">{fmtWeight(op.weightMg)}</bdi> : '—'}</td>
+                        <td>{op.weightMg ? <bdi className="num">{dashboardWeight(op.weightMg)}</bdi> : '—'}</td>
                         <td>{op.cashIqd !== null && op.cashIqd !== undefined ? <bdi className="num">{fmtIqd(op.cashIqd, false)}</bdi> : '—'}</td>
                         <td>{op.status === 'REVERSED' ? 'معكوسة' : 'معتمدة'}</td>
                         <td><Icon name="chev" /></td>
@@ -443,7 +461,7 @@ export default function Dashboard({ actor, navigate }) {
                   <tr key={karat}>
                     <td>عيار {karat}</td>
                     <td><bdi>{visibleNumber(bucket.count)}</bdi></td>
-                    <td><bdi className="num">{fmtWeight(bucket.weightMg)}</bdi></td>
+                    <td><bdi className="num">{dashboardWeight(bucket.weightMg)}</bdi></td>
                   </tr>
                 )
               })}
@@ -476,9 +494,9 @@ export default function Dashboard({ actor, navigate }) {
                 <tr key={row.karat}>
                   <td>عيار {row.karat}</td>
                   <td><bdi>{visibleNumber(row.count)}</bdi></td>
-                  <td><bdi className="num">{fmtWeight(row.netMg)}</bdi></td>
-                  <td><bdi>{fmtWeight(row.grossMg)}</bdi></td>
-                  <td><bdi>{fmtWeight(row.otherMg)}</bdi></td>
+                  <td><bdi className="num">{dashboardWeight(row.netMg)}</bdi></td>
+                  <td><bdi>{dashboardWeight(row.grossMg)}</bdi></td>
+                  <td><bdi>{dashboardWeight(row.otherMg)}</bdi></td>
                 </tr>
               ))}
             </tbody>
@@ -507,7 +525,7 @@ export default function Dashboard({ actor, navigate }) {
                     <td>{batch.supplierName || '—'}</td>
                     <td><bdi>{batch.businessDate}</bdi></td>
                     <td><bdi>{visibleNumber(batch.pieces)}</bdi></td>
-                    <td><bdi className="num">{fmtWeight(batch.netMg)}</bdi></td>
+                    <td><bdi className="num">{dashboardWeight(batch.netMg)}</bdi></td>
                   </tr>
                 ))}
               </tbody>

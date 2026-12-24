@@ -290,6 +290,8 @@ channel('settings:save', { mutates: true }, async ({ input, actor }) => {
   return saved
 })
 channel('settings:catalog', {}, async ({ actor }) => host.app.settings.catalog(actor))
+channel('settings:add-country', { mutates: true }, async ({ input, actor }) => host.app.settings.addCountry(actor, input || {}))
+channel('settings:set-country-active', { mutates: true }, async ({ input, actor }) => host.app.settings.setCountryActive(actor, input || {}))
 channel('settings:add-category', { mutates: true }, async ({ input, actor }) => host.app.settings.addCategory(actor, input || {}))
 channel('settings:set-category-active', { mutates: true }, async ({ input, actor }) => host.app.settings.setCategoryActive(actor, input || {}))
 
@@ -302,6 +304,7 @@ channel('reports:export', {}, async ({ input, actor }) => exportReport(actor, in
 
 channel('inventory:list', {}, async ({ input, actor }) => host.app.inventory.list(actor, input || {}))
 channel('inventory:get', {}, async ({ input, actor }) => host.app.inventory.getItem(actor, input || {}))
+channel('inventory:void', { mutates: true }, async ({ input, actor }) => host.app.inventory.voidItem(actor, input || {}))
 channel('inventory:adjust', { mutates: true }, async ({ input, actor }) => host.app.inventory.adjustWeight(actor, input || {}))
 channel('barcode:resolve', {}, async ({ input, actor }) => host.app.inventory.resolve(actor, input || {}))
 
