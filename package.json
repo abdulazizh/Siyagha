@@ -12,6 +12,7 @@
     "desktop": "tooling\\runtime37\\electron.exe .",
     "desktop:dev": "tooling\\runtime37\\electron.exe . --data-dir=.\\.siyagha-desktop-dev",
     "package": "node tooling/build.cjs",
+    "dist": "npm run build && npm run package",
     "smoke": "node tooling/node_modules/vitest/vitest.mjs run tests/web.test.mjs",
     "check:local": "node server/check.cjs"
   },

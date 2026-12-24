@@ -17,6 +17,10 @@ const { exportRows, csvText, xlsxBuffer } = require('../infrastructure/export.cj
 const SMOKE = process.argv.includes('--p0-test')
 const UIAUDIT = process.argv.includes('--ui-audit')
 const home = 'app://shop/'
+// Window/taskbar icon: next to the executable when packaged, generated build asset in dev.
+const windowIcon = app.isPackaged
+  ? path.join(process.resourcesPath, 'icon.png')
+  : path.join(__dirname, '..', 'build', 'icon.png')
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
 app.setName('Siyagha')
 const dataDirArg = process.argv.find(arg => arg.startsWith('--data-dir='))
@@ -756,6 +760,7 @@ function registerIpc() {
 function createWindow(visible, preload) {
   const win = new BrowserWindow({
     show: visible, width: 1440, height: 900, minWidth: 1024, minHeight: 700, autoHideMenuBar: true, backgroundColor: '#132427',
+    ...(fs.existsSync(windowIcon) ? { icon: windowIcon } : {}),
     title: 'صياغة',
     webPreferences: {
       sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, devTools: !app.isPackaged && !SMOKE && !UIAUDIT,

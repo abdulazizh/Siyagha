@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SiyaghaSeller" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:statusBarColor">@color/sg_primary_dark</item>
+        <item name="android:navigationBarColor">@color/sg_surface</item>
+        <item name="android:windowBackground">@color/sg_bg</item>
+        <item name="colorPrimary">@color/sg_primary</item>
+        <item name="colorPrimaryDark">@color/sg_primary_dark</item>
+        <item name="colorAccent">@color/sg_gold</item>
+    </style>
+</resources>

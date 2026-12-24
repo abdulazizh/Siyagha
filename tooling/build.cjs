@@ -1,6 +1,7 @@
 const {build,Platform,Arch}=require('electron-builder')
 const path=require('node:path')
 const fs=require('node:fs')
+require('./icon.cjs')
 const dist=path.resolve(__dirname,'runtime37')
 const version=fs.readFileSync(path.join(dist,'version'),'utf8').trim()
 process.env.CSC_IDENTITY_AUTO_DISCOVERY='false'
@@ -9,10 +10,13 @@ build({
  targets:Platform.WINDOWS.createTarget(['nsis'],Arch.x64),
  config:{
    appId:'iq.siyagha.desktop',productName:'Siyagha',
-   directories:{output:'release'},
+   directories:{output:'release',buildResources:'build'},
    extraMetadata:{main:'electron/main.cjs'},
    electronLanguages:['en-US','ar'],
-   extraResources:[{from:'node_modules/@fontsource/noto-sans-arabic/LICENSE',to:'Noto-Arabic-LICENSE.txt'}],
+   extraResources:[
+     {from:'build/icon.png',to:'icon.png'},
+     {from:'node_modules/@fontsource/noto-sans-arabic/LICENSE',to:'Noto-Arabic-LICENSE.txt'}
+   ],
    electronVersion:version,
    electronDist:dist,
    asar:true,asarUnpack:['**/*.node'],npmRebuild:false,
@@ -26,7 +30,7 @@ build({
      'package.json'
    ],
    artifactName:'Siyagha-Desktop-Setup-x64.exe',
-   win:{signAndEditExecutable:false},
-   nsis:{oneClick:false,perMachine:false,allowToChangeInstallationDirectory:true,runAfterFinish:false,createDesktopShortcut:'always',createStartMenuShortcut:true,shortcutName:'Siyagha'}
+   win:{icon:'build/icon.ico',signAndEditExecutable:true},
+   nsis:{oneClick:false,perMachine:false,allowToChangeInstallationDirectory:true,runAfterFinish:false,createDesktopShortcut:'always',createStartMenuShortcut:true,shortcutName:'Siyagha',installerIcon:'build/icon.ico',uninstallerIcon:'build/icon.ico',installerHeaderIcon:'build/icon.ico'}
  }
 }).then(files=>console.log(files)).catch(e=>{console.error(e);process.exitCode=1})

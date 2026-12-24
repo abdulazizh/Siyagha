@@ -399,12 +399,18 @@ function Root() {
 
   let view
   if (loadError && !session) {
+    const canPairInApp = typeof window !== 'undefined' && typeof window.SiyaghaAndroid?.openPairing === 'function'
     view = mobilePwa ? (
       <div className="m-pwa">
         <div className="m-shell">
           <main className="m-main" style={{ display: 'grid', placeItems: 'center' }}>
-            <div className="m-card" style={{ width: '100%' }}>
+            <div className="m-card m-stack" style={{ width: '100%' }}>
               <ErrorState error={loadError} onRetry={refresh} />
+              {canPairInApp ? (
+                <button type="button" className="m-primary" onClick={() => window.SiyaghaAndroid.openPairing()}>
+                  مسح رمز ربط جديد (QR)
+                </button>
+              ) : null}
             </div>
           </main>
         </div>

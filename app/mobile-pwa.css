@@ -4,10 +4,10 @@
   --m-bg: #f5f4ef;
   --m-surface: #ffffff;
   --m-ink: #173b3b;
-  --m-muted: #657471;
+  --m-muted: #56635f;
   --m-line: #e0e4dd;
   --m-primary: #164746;
-  --m-gold: #a47d3d;
+  --m-gold: #7d5a22;
   --m-gold-bg: #f1e9d8;
   --m-green: #27745b;
   --m-danger: #a73c36;
@@ -20,6 +20,8 @@
   color: var(--m-ink);
   font: 400 14px/1.65 var(--m-font);
   direction: rtl;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: contain;
 }
 
 :root[data-theme='dark'] .m-pwa {
@@ -41,16 +43,23 @@
   box-sizing: border-box;
 }
 
-.m-pwa button, .m-pwa input {
+/* :where() keeps these resets at one class of specificity so real button
+   styles (.m-primary, .m-iconbtn, .m-listrow, .m-badge…) always win. A plain
+   `.m-pwa button` reset outranked them and stripped every filled button,
+   card border and list padding in the mobile UI. */
+.m-pwa :where(button, input) {
   font: inherit;
   color: inherit;
 }
 
-.m-pwa button {
+.m-pwa :where(button) {
   cursor: pointer;
   border: 0;
   background: none;
   padding: 0;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .m-pwa button:focus-visible, .m-pwa input:focus-visible {
@@ -100,6 +109,9 @@
   direction: ltr;
   unicode-bidi: isolate;
   display: inline-block;
+  /* Keep block/flex uses (hero stats, totals) aligned to the RTL start edge;
+     without this an LTR block defaults to left alignment inside RTL cards. */
+  text-align: inherit;
 }
 
 .m-muted {
@@ -129,7 +141,7 @@
   flex: none;
   background: var(--m-surface);
   border-bottom: 1px solid var(--m-line);
-  padding: 14px 18px;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 18px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -187,16 +199,24 @@
 .m-iconbtn {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border: 1px solid var(--m-line);
-  border-radius: 10px;
+  border-radius: 11px;
   background: var(--m-surface);
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.m-iconbtn:active {
+  background: var(--m-gold-bg);
+  transform: scale(0.96);
 }
 
 .m-main {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   padding: 20px 18px 25px;
   scrollbar-width: thin;
 }
@@ -207,6 +227,13 @@
   align-items: center;
   margin-bottom: 18px;
   gap: 8px;
+}
+
+.m-introw {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
 }
 
 .m-status {
@@ -273,6 +300,26 @@
   margin: 7px 0 15px;
 }
 
+.m-hero-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #ffffff26;
+  background: #ffffff14;
+  color: #bfe3cf;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.m-hero-status.is-offline {
+  color: #ffc2bb;
+  border-color: #ff8a8033;
+  background: #ff8a8014;
+}
+
 .m-hero .m-gold {
   color: #dfc18a;
 }
@@ -326,7 +373,7 @@
 
 .m-primary, .m-secondary, .m-dangerbtn {
   min-height: 50px;
-  border-radius: 10px;
+  border-radius: 11px;
   padding: 11px 15px;
   display: flex;
   align-items: center;
@@ -334,6 +381,13 @@
   gap: 9px;
   font-weight: 700;
   width: 100%;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, filter 0.15s ease, background 0.15s ease;
+}
+
+.m-primary:active:not(:disabled), .m-secondary:active:not(:disabled), .m-dangerbtn:active:not(:disabled) {
+  transform: scale(0.985);
+  filter: brightness(0.95);
 }
 
 .m-primary {
@@ -366,7 +420,11 @@
   color: var(--m-gold);
   font-size: 12px;
   font-weight: 700;
-  padding: 6px;
+  padding: 8px 6px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  margin: -8px -6px;
 }
 
 .m-row {
@@ -383,6 +441,7 @@
 
 .m-listrow {
   width: 100%;
+  min-height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -390,6 +449,11 @@
   padding: 14px;
   gap: 10px;
   border-bottom: 1px solid var(--m-line);
+  transition: background 0.12s ease;
+}
+
+.m-listrow:active {
+  background: var(--m-gold-bg);
 }
 
 .m-listrow:last-child {
@@ -411,9 +475,10 @@
   background: var(--m-surface);
   border-top: 1px solid var(--m-line);
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  padding: 8px 13px max(10px, env(safe-area-inset-bottom));
-  gap: 10px;
+  grid-template-columns: 1fr 1.3fr 1fr;
+  align-items: end;
+  padding: 8px 12px max(10px, env(safe-area-inset-bottom));
+  gap: 8px;
 }
 
 .m-nav button {
@@ -422,11 +487,17 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-height: 58px;
+  min-height: 60px;
   color: var(--m-muted);
   font-size: 11px;
   font-weight: 600;
-  border-radius: 9px;
+  border-radius: 12px;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.m-nav button:active {
+  background: var(--m-gold-bg);
+  transform: scale(0.96);
 }
 
 .m-nav button.is-active {
@@ -434,14 +505,39 @@
   background: var(--m-gold-bg);
 }
 
+/* Middle “sell” tab: larger pill, icon and label so the main action stands out. */
+.m-nav button:nth-child(2) {
+  min-height: 74px;
+  padding: 5px 4px 4px;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--m-ink);
+}
+
+.m-nav button:nth-child(2):active {
+  transform: none;
+}
+
 .m-nav .m-scanicon {
   background: var(--m-primary);
   color: #f4e3bd;
-  width: 43px;
-  height: 35px;
+  width: 72px;
+  height: 48px;
   display: grid;
   place-items: center;
-  border-radius: 9px;
+  border-radius: 16px;
+  box-shadow: 0 6px 14px #16474633;
+  transition: transform 0.12s ease;
+}
+
+.m-nav button:nth-child(2):active .m-scanicon {
+  transform: scale(0.95);
+}
+
+.m-nav .m-scanicon svg.m-ico {
+  width: 28px;
+  height: 28px;
 }
 
 .m-badge {
@@ -451,6 +547,16 @@
   font-weight: 700;
   padding: 3px 9px;
   border-radius: 5px;
+}
+
+.m-pwa button.m-badge {
+  min-height: 40px;
+  min-width: 64px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .m-saleitem {
@@ -515,7 +621,8 @@
   background: none;
   padding: 12px 0;
   direction: ltr;
-  text-align: left;
+  /* RTL: currency unit sits at the start (right); keep digits beside it. */
+  text-align: right;
   font: 600 22px var(--m-mono);
   outline: none;
 }
@@ -526,17 +633,28 @@
 
 .m-remove {
   color: var(--m-muted);
-  padding: 8px;
+  width: 44px;
+  height: 44px;
+  margin: -6px -6px -6px 0;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  flex: none;
+}
+
+.m-remove:active {
+  background: var(--m-gold-bg);
+  color: var(--m-danger);
 }
 
 .m-remove svg.m-ico {
-  width: 18px;
-  height: 18px;
+  width: 19px;
+  height: 19px;
 }
 
 .m-checkout {
   background: var(--m-surface);
-  padding: 13px 18px;
+  padding: 13px 18px max(13px, env(safe-area-inset-bottom, 13px));
   border-top: 1px solid var(--m-line);
   flex: none;
 }
@@ -576,6 +694,37 @@
   position: relative;
   overflow: hidden;
   margin: 14px 0;
+}
+
+/* Native scanner bridge: the CameraX overlay covers the screen, so the page
+   shows a calm status card instead of a fake viewfinder behind it. */
+.m-scanwait, .m-scanoff {
+  margin: 14px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.m-scanwait {
+  justify-content: center;
+  min-height: 96px;
+  border: 1px dashed var(--m-line);
+  border-radius: 13px;
+  color: var(--m-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.m-scanwait svg.m-ico, .m-scanoff svg.m-ico {
+  color: var(--m-gold);
+  width: 26px;
+  height: 26px;
+}
+
+.m-scanoff strong {
+  display: block;
+  font-size: 15px;
+  margin-bottom: 2px;
 }
 
 .m-scanview::before {
@@ -646,7 +795,7 @@
   background: var(--m-surface);
   padding: 13px 12px;
   direction: ltr;
-  text-align: left;
+  text-align: right;
   font: 500 16px var(--m-mono);
   margin: 8px 0;
 }
@@ -679,29 +828,48 @@
   height: 34px;
 }
 
+.m-login label {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--m-ink);
+  margin-bottom: 2px;
+}
+
 .m-login input {
   width: 100%;
-  padding: 13px;
-  border-radius: 8px;
+  min-height: 48px;
+  padding: 13px 14px;
+  border-radius: 10px;
   border: 1px solid var(--m-line);
   background: var(--m-bg);
   margin: 5px 0 15px;
   direction: ltr;
   text-align: left;
+  font-size: 16px;
+}
+
+.m-login input:focus {
+  outline: 0;
+  border-color: var(--m-gold);
+  background: var(--m-surface);
 }
 
 .m-toast {
   position: absolute;
-  z-index: 40;
-  bottom: 92px;
+  z-index: 60;
+  top: calc(78px + env(safe-area-inset-top, 0px));
   right: 18px;
   left: 18px;
   padding: 12px 15px;
-  border-radius: 9px;
+  border-radius: 10px;
   background: var(--m-ink);
   color: var(--m-surface);
   box-shadow: var(--m-shadow);
   font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
 }
 
 .m-modalback {

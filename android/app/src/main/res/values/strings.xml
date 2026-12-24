@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">صياغة · البائع</string>
+    <string name="brand_ar">صياغة</string>
+    <string name="brand_en">SIYAGHA · SELLER</string>
+    <string name="pair_title">ربط هاتف البائع</string>
+    <string name="pair_desc">افتح لوحة المالك على الحاسوب ← المستخدمون والصلاحيات ← ربط هاتف البائع، ثم امسح رمز QR الظاهر على الشاشة.</string>
+    <string name="btn_scan_qr">مسح رمز الربط (QR)</string>
+    <string name="btn_manual_toggle">أو لصق رابط الربط يدوياً</string>
+    <string name="hint_manual_url">https://192.168.x.x:8443/pair#pair=...</string>
+    <string name="btn_pair_now">ربط الهاتف الآن</string>
+    <string name="scanner_hint">وجّه الكاميرا نحو رمز QR على شاشة الحاسوب\nالمس الشاشة للتركيز · قرّب بإصبعين</string>
+    <string name="btn_close_scanner">إلغاء المسح</string>
+    <string name="barcode_scanner_hint">ضع الباركود داخل الإطار الأخضر\nالمس الشاشة للتركيز · قرّب بإصبعين</string>
+    <string name="scanner_focusing">جارٍ التركيز…</string>
+    <string name="btn_close_barcode_scanner">إغلاق الكاميرا</string>
+    <string name="btn_scanner_torch_on">تشغيل الفلاش</string>
+    <string name="btn_scanner_torch_off">إيقاف الفلاش</string>
+    <string name="offline_title">تعذّر الاتصال بحاسوب المحل</string>
+    <string name="btn_retry">إعادة المحاولة</string>
+    <string name="btn_new_pair">ربط جديد (مسح QR)</string>
+    <string name="btn_back_to_app">العودة للتطبيق</string>
+</resources>

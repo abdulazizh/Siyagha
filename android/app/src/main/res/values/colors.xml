@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sg_bg">#F5F4EF</color>
+    <color name="sg_surface">#FFFFFF</color>
+    <color name="sg_ink">#173B3B</color>
+    <color name="sg_muted">#657471</color>
+    <color name="sg_line">#E0E4DD</color>
+    <color name="sg_primary">#164746</color>
+    <color name="sg_primary_dark">#142E33</color>
+    <color name="sg_gold">#A47D3D</color>
+    <color name="sg_gold_light">#DFC18A</color>
+    <color name="sg_gold_bg">#F1E9D8</color>
+    <color name="sg_danger">#A73C36</color>
+    <color name="sg_danger_bg">#1AA73C36</color>
+</resources>

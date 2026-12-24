@@ -13,6 +13,15 @@
 - تبقى الخدمة على 127.0.0.1 فقط افتراضياً. تجربة هاتف البائع اختيارية من `npm start -- --phone <private-ip> <certificate.pem> <key.pem>` بشهادة موثوقة على الهاتف. ولّد الشهادة من `node tooling/phone-cert.cjs <private-ip> [outDir]` واتبع [وثيقة تجربة P0](P0-PHONE-TEST.md). من شاشة المستخدمين يظهر رمز QR خاص بالبائع، ويمكن إلغاء الربط أو نقل الحساب لهاتف بديل. لا يفتح التطبيق أي قاعدة جدار ناري.
 - ملفات Excel تُرفع للاستخراج والمعاينة. استخدم حوار طباعة المتصفح للملصقات وحفظ تقارير PDF. لا يعني فتح حوار الطباعة تأكيد خروج الملصق.
 
+## بناء مثبّت سطح المكتب (exe)
+
+1. متطلبات لمرة واحدة: `npm ci --legacy-peer-deps` ثم `npm ci --prefix tooling --legacy-peer-deps`.
+2. `npm run dist` داخل مجلد Siyagha: يبني واجهة Next إلى `out/`، يولّد الأيقونة من `out/icon-512.png` إلى `build/icon.ico` و`build/icon.png` (via `tooling/icon.cjs`)، ثم يغلّف التطبيق بـ Electron 37.2.0 (من `tooling/runtime37`) بـ electron-builder.
+3. الناتج: `release/Siyagha-Desktop-Setup-x64.exe` (مثبّت NSIS x64 ينشئ اختصار سطح المكتب وقائمة ابدأ) ونسخة غير مثبتة في `release/win-unpacked/`.
+4. فحص الحزمة بعد البناء: `release\win-unpacked\Siyagha.exe --p0-test` يكتب النتيجة في `evidence/packaged/smoke.json`.
+
+المثبّت غير موقّع رقمياً وقد يظهر تحذير SmartScreen. بيانات النسخة المثبتة في `%APPDATA%\Siyagha` وهي منفصلة عن بيانات الويب التطويرية. لا يتضمن هذا المسار بوابة التفعيل أو التحديث التلقائي.
+
 ## التحقق البرمجي
 
 - `npm test` يشغّل اختبارات قواعد العمل والخدمة ثم تجربة التشفير والانقطاع. `npm run smoke` يفحص الجلسات مع خدمة الويب وبيع القطع وإعادة الإرسال والتصدير والاستعادة.

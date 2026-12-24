@@ -43,6 +43,9 @@ function barcode(code){
   const doc=new DOMImplementation().createDocument('http://www.w3.org/2000/svg','svg',null)
   const svg=doc.documentElement
   Barcode(svg,code,{xmlDocument:doc,format:'CODE128',width:2,height:52,margin:22,displayValue:false})
+  // Fill the whole barcode element box in printed and preview labels instead
+  // of letterboxing the 268x96 viewBox; wider/taller bars scan far better.
+  svg.setAttribute('preserveAspectRatio','none')
   return new XMLSerializer().serializeToString(svg)
 }
 module.exports={sample,readBook,barcode}

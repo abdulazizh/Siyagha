@@ -1,5 +1,8 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
+import JsBarcode from 'jsbarcode'
+
 // Barcode label rendering shared by the print screen, the barcode centre and
 // the designer.
 //
@@ -34,29 +37,38 @@ export const SHAPE_BY_PRESET = {
 
 export function ptPx(pt, scale) { return Number((pt * scale * 0.3528 * PX_PER_MM).toFixed(2)) }
 
-// Visual-only Code128-like bars for the on-screen preview. Real printing uses
-// the proper Code128 SVG generated in the main process.
+// Real Code 128 SVG — the same symbology JsBarcode prints in the main process
+// — so the on-screen preview can be scanned by the phone camera as well.
+// preserveAspectRatio="none" lets the bars fill the whole barcode element box
+// (Code 128 only needs uniform bars; stretching 1D bars keeps them readable).
 export function BarcodePreview({ code, heightPx, fill }) {
-  const bars = []
-  let x = 0
+  const svgRef = useRef(null)
   const text = String(code || 'SG0000000')
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i)
-    for (let k = 0; k < 4; k++) {
-      const w = 0.9 + ((c >> (k * 2)) & 3) * 0.45
-      if ((k + i) % 2 === 0) bars.push(<rect key={i + '-' + k} x={x} y="0" width={w} height="30" fill="#142E33" />)
-      x += w + 0.35
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    try {
+      JsBarcode(svg, text, {
+        format: 'CODE128',
+        width: 2,
+        height: 52,
+        margin: 22,
+        displayValue: false,
+        background: '#ffffff',
+        lineColor: '#142E33',
+      })
+      svg.setAttribute('preserveAspectRatio', 'none')
+      svg.style.width = '100%'
+      svg.style.height = '100%'
+      svg.style.display = 'block'
+    } catch {
+      svg.innerHTML = ''
     }
-  }
+  }, [text])
   const style = fill
     ? { width: '100%', height: '100%', display: 'block' }
     : { width: '100%', height: heightPx, display: 'block', flex: '1 1 auto', minHeight: '4mm' }
-  return (
-    <svg viewBox={`0 0 ${x || 1} 30`} preserveAspectRatio="none" style={style} aria-hidden="true">
-      <rect x="0" y="0" width={x} height="30" fill="#fff" />
-      {bars}
-    </svg>
-  )
+  return <svg ref={svgRef} style={style} aria-hidden="true" />
 }
 
 // One element of the label.

@@ -20,7 +20,7 @@ const M_PATHS = {
   close: 'm6 6 12 12M18 6 6 18',
   bag: 'M5 8h14l2 13H3zM8 8V6a4 4 0 0 1 8 0v2',
   ring: 'm8 7 1-4h6l1 4',
-  logout: 'M10 4H4v16h6m4-12 4 4-4 4M8 12h10',
+  logout: 'M14 4h6v16h-6M10 8l-4 4 4 4M16 12H6',
   lock: 'M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5z',
 }
 
@@ -78,7 +78,9 @@ export function MobileLogin({ status, onAuthed }) {
   const [install,setInstall]=useState(null)
   const [standalone,setStandalone]=useState(false)
   useEffect(()=>{
-    setStandalone(window.matchMedia('(display-mode: standalone)').matches)
+    const isAndroidApp = navigator.userAgent.includes('SiyaghaAndroid')
+    setStandalone(isAndroidApp || window.matchMedia('(display-mode: standalone)').matches)
+    if (isAndroidApp) return undefined
     if(window.siyaghaInstall)setInstall(window.siyaghaInstall)
     const ready=e=>{e.preventDefault();setInstall(e)}
     const installed=()=>setStandalone(true)
@@ -220,20 +222,84 @@ export function MobileLock({ session, onUnlocked, onLogout }) {
 // ---------------------------------------------------------------------------
 // Camera Scanner inside prototype .m-scanview frame
 // ---------------------------------------------------------------------------
-function MobileScanner({ active, onCode, disabled, resetToken, onToggle }) {
+function getNativeScanner() {
+  if (typeof window === 'undefined') return null
+  const api = window.SiyaghaAndroid
+  return api && typeof api.startBarcodeScanner === 'function' ? api : null
+}
+
+function nativeScannerMessage(message) {
+  try { getNativeScanner()?.showScannerMessage?.(message || '') } catch { /* ignore */ }
+}
+
+function MobileScanner({ active, onCode, disabled, resetToken, onToggle, onClosed }) {
   const videoRef = useRef(null)
   const onCodeRef = useRef(onCode)
+  const onClosedRef = useRef(onClosed)
   const lastCodeRef = useRef(null)
   const [camError, setCamError] = useState('')
   const [streaming, setStreaming] = useState(false)
 
   onCodeRef.current = onCode
+  onClosedRef.current = onClosed
 
   useEffect(() => {
     lastCodeRef.current = null
   }, [resetToken])
 
+  // Android app: native CameraX scanner. It focuses on the label window, does
+  // the decode natively (much faster than JS) and reports codes through the bridge.
   useEffect(() => {
+    if (!active || disabled) {
+      setStreaming(false)
+      return undefined
+    }
+    const native = getNativeScanner()
+    if (!native) return undefined
+    let stopped = false
+    setCamError('')
+    const deliver = raw => {
+      if (stopped) return
+      const text = String(raw || '').trim()
+      if (!text || text === lastCodeRef.current) return
+      lastCodeRef.current = text
+      onCodeRef.current(text)
+    }
+    const onBarcode = code => deliver(code)
+    const onScanClosed = () => {
+      if (stopped) return
+      setStreaming(false)
+      onClosedRef.current?.()
+    }
+    const onScanError = message => {
+      if (stopped) return
+      setStreaming(false)
+      setCamError(message || 'تعذّر فتح الكاميرا. امنح إذن الكاميرا أو أدخل الباركود يدوياً.')
+      onClosedRef.current?.()
+    }
+    window.__siyaghaNativeBarcode = onBarcode
+    window.__siyaghaNativeScanClosed = onScanClosed
+    window.__siyaghaNativeScannerError = onScanError
+    setStreaming(true)
+    try {
+      native.startBarcodeScanner()
+    } catch {
+      onScanError('تعذّر فتح الكاميرا. امنح إذن الكاميرا أو أدخل الباركود يدوياً.')
+    }
+    return () => {
+      stopped = true
+      setStreaming(false)
+      if (window.__siyaghaNativeBarcode === onBarcode) delete window.__siyaghaNativeBarcode
+      if (window.__siyaghaNativeScanClosed === onScanClosed) delete window.__siyaghaNativeScanClosed
+      if (window.__siyaghaNativeScannerError === onScanError) delete window.__siyaghaNativeScannerError
+      try { native.stopBarcodeScanner() } catch { /* ignore */ }
+    }
+  }, [active, disabled])
+
+  // Browser / PWA fallback: ZXing JS reader with barcode hints, a larger video
+  // stream and continuous autofocus where the browser supports it.
+  useEffect(() => {
+    if (getNativeScanner()) return undefined
     if (!active || disabled) {
       setStreaming(false)
       return undefined
@@ -246,9 +312,35 @@ function MobileScanner({ active, onCode, disabled, resetToken, onToggle }) {
     async function run() {
       try {
         const { BrowserMultiFormatReader } = await import('@zxing/browser')
+        const { BarcodeFormat, DecodeHintType } = await import('@zxing/library')
         if (stopped) return
-        controls = await new BrowserMultiFormatReader().decodeFromConstraints(
-          { audio: false, video: { facingMode: { ideal: 'environment' } } },
+        const hints = new Map()
+        hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+          BarcodeFormat.CODE_128,
+          BarcodeFormat.EAN_13,
+          BarcodeFormat.EAN_8,
+          BarcodeFormat.UPC_A,
+          BarcodeFormat.UPC_E,
+          BarcodeFormat.CODE_39,
+          BarcodeFormat.CODE_93,
+          BarcodeFormat.ITF,
+          BarcodeFormat.QR_CODE,
+          BarcodeFormat.DATA_MATRIX,
+        ])
+        hints.set(DecodeHintType.TRY_HARDER, false)
+        const reader = new BrowserMultiFormatReader(hints, {
+          delayBetweenScanAttempts: 60,
+          delayBetweenScanSuccess: 120,
+        })
+        controls = await reader.decodeFromConstraints(
+          {
+            audio: false,
+            video: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+            },
+          },
           element,
           result => {
             if (!result || stopped) return
@@ -258,6 +350,17 @@ function MobileScanner({ active, onCode, disabled, resetToken, onToggle }) {
             onCodeRef.current(text)
           },
         )
+        if (stopped) {
+          try { controls?.stop() } catch { /* ignore */ }
+          try { element?.srcObject?.getTracks().forEach(t => t.stop()) } catch { /* ignore */ }
+          return
+        }
+        const track = element?.srcObject?.getVideoTracks?.()[0]
+        if (track) {
+          try {
+            await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] })
+          } catch { /* focus mode not supported */ }
+        }
         if (!stopped) setStreaming(true)
       } catch {
         if (!stopped) {
@@ -276,20 +379,42 @@ function MobileScanner({ active, onCode, disabled, resetToken, onToggle }) {
     }
   }, [active, disabled])
 
+  const nativeScanner = Boolean(getNativeScanner())
   return (
     <>
-      <div className="m-scanview">
-        {active && !disabled ? (
-          <video ref={videoRef} className="m-scanvideo" autoPlay playsInline muted />
-        ) : null}
-        <div className="m-target">
-          <div className="m-barcode" />
-          <div className="m-beam" />
-          <span className="m-mono" style={{ fontSize: 11 }}>
-            {streaming ? 'الكاميرا نشطة · امسح الملصق' : 'CODE 128'}
-          </span>
+      {nativeScanner ? (
+        active && !disabled ? (
+          <div className="m-scanwait" aria-live="polite">
+            <MIcon name="scan" />
+            <span>جارٍ فتح الكاميرا…</span>
+          </div>
+        ) : (
+          <div className="m-card m-scanoff">
+            <MIcon name="scan" />
+            <div>
+              <strong>الكاميرا متوقفة</strong>
+              <p className="m-muted">اضغط «مسح بالكاميرا» لفتح الكاميرا ومسح ملصق القطعة.</p>
+            </div>
+          </div>
+        )
+      ) : (
+        <div className="m-scanview">
+          {active && !disabled ? (
+            <video ref={videoRef} className="m-scanvideo" autoPlay playsInline muted />
+          ) : null}
+          <div className="m-target">
+            <div className="m-barcode" />
+            {active && !disabled ? <div className="m-beam" /> : null}
+            <span className="m-mono" style={{ fontSize: 11 }}>
+              {streaming
+                ? 'الكاميرا نشطة · امسح الملصق'
+                : active && !disabled
+                  ? 'جارٍ تشغيل الكاميرا…'
+                  : 'الكاميرا متوقفة'}
+            </span>
+          </div>
         </div>
-      </div>
+      )}
       {camError ? <div className="m-alert is-error" role="alert">{camError}</div> : null}
       <button type="button" className="m-primary" disabled={disabled} onClick={onToggle}>
         <MIcon name="scan" />
@@ -341,9 +466,43 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
   const [sheet, setSheet] = useState(null) // null | { type: 'account' | 'review' | 'success' | 'detail', sale?, loading? }
 
   const keyRef = useRef(newKey())
+  const pageRef = useRef('home')
+  const sheetRef = useRef(null)
+  const mainRef = useRef(null)
   const priceRefs = useRef(new Map())
   const busy = phase === 'posting' || phase === 'verifying'
   const editLock = busy || phase === 'pending'
+
+  useEffect(() => { pageRef.current = page }, [page])
+  useEffect(() => { sheetRef.current = sheet }, [sheet])
+
+  useEffect(() => {
+    mainRef.current?.scrollTo?.({ top: 0 })
+  }, [page])
+
+  // Android back on the phone (PWA in Chrome or the native WebView) should
+  // return to the previous seller screen instead of leaving the app. One extra
+  // history entry sits above the base home entry, so the stack never grows.
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    pageRef.current = 'home'
+    try {
+      window.history.replaceState({ ...(window.history.state || {}), mPage: 'home' }, '')
+    } catch { /* ignore */ }
+    const onPop = event => {
+      const next = ['sale', 'history', 'scan'].includes(event.state?.mPage) ? event.state.mPage : 'home'
+      pageRef.current = next
+      if (next === 'home' && sheetRef.current?.type === 'success') {
+        setPage('home')
+        return
+      }
+      sheetRef.current = null
+      setSheet(null)
+      setPage(next)
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
 
   const showToast = useCallback(msg => {
     if (!msg) return
@@ -391,6 +550,7 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
     if (target) {
       target.focus()
       target.select?.()
+      try { target.scrollIntoView({ block: 'center', behavior: 'smooth' }) } catch { /* ignore */ }
     }
     setFocusKey(null)
   }, [focusKey])
@@ -398,6 +558,37 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
   const resetKey = useCallback(() => {
     keyRef.current = newKey()
   }, [])
+
+  const pushPage = useCallback(next => {
+    if (pageRef.current === next) return
+    pageRef.current = next
+    try { window.history.pushState({ ...(window.history.state || {}), mPage: next }, '') } catch { /* ignore */ }
+    setPage(next)
+  }, [])
+
+  const replacePage = useCallback(next => {
+    pageRef.current = next
+    try { window.history.replaceState({ ...(window.history.state || {}), mPage: next }, '') } catch { /* ignore */ }
+    setPage(next)
+  }, [])
+
+  const goHome = useCallback(() => {
+    if (pageRef.current === 'home') return
+    try {
+      if (window.history.state?.mPage && window.history.state.mPage !== 'home') {
+        window.history.back()
+        return
+      }
+    } catch { /* ignore */ }
+    replacePage('home')
+  }, [replacePage])
+
+  // Bottom tabs swap places on the single extra history entry above home.
+  const openTab = useCallback(next => {
+    if (pageRef.current === next) return
+    if (pageRef.current === 'home') pushPage(next)
+    else replacePage(next)
+  }, [pushPage, replacePage])
 
   const succeedSale = useCallback(res => {
     setCart([])
@@ -408,8 +599,17 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
     pendingAttempt = null
     setPhase('idle')
     setResetToken(t => t + 1)
+    pageRef.current = 'home'
+    sheetRef.current = { type: 'success', sale: res }
     setPage('home')
     setSheet({ type: 'success', sale: res })
+    try {
+      if (window.history.state?.mPage && window.history.state.mPage !== 'home') {
+        window.history.back()
+      } else {
+        window.history.replaceState({ ...(window.history.state || {}), mPage: 'home' }, '')
+      }
+    } catch { /* ignore */ }
     loadSales()
   }, [loadSales])
 
@@ -437,23 +637,30 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
     try { localStorage.setItem('siyagha-theme', next) } catch { /* ignore */ }
   }, [theme])
 
+  // Native Android shell: match status/navigation bars to the chosen theme.
+  useEffect(() => {
+    try { window.SiyaghaAndroid?.setTheme?.(theme) } catch { /* ignore */ }
+  }, [theme])
+
   const handleScanCode = useCallback(async raw => {
     const code = String(raw || '').trim()
     if (!code || editLock || scanBusy) return
     setScanBusy(true)
     setScanError('')
+    if (getNativeScanner()) nativeScannerMessage('جارٍ التحقق من الباركود…')
     try {
       const item = await ipc('barcode', 'resolve', { barcode: code })
       if (cart.some(line => line.item.itemId === item.itemId)) {
         showToast('القطعة مضافة بالفعل')
         setFocusKey(cart.find(line => line.item.itemId === item.itemId)?.uid || null)
-        setPage('sale')
+        replacePage('sale')
         return
       }
       if (!item.available) {
         const msg = item.status === 'SOLD' ? 'تم بيع هذه القطعة مسبقاً' : 'القطعة غير متاحة للبيع حالياً'
         setScanError(msg)
         showToast(msg)
+        if (getNativeScanner()) nativeScannerMessage(msg)
         return
       }
       const uid = newKey()
@@ -462,15 +669,17 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
       setBarcode('')
       setResetToken(t => t + 1)
       setFocusKey(uid)
-      setPage('sale')
+      replacePage('sale')
       showToast('تمت إضافة القطعة')
     } catch (e) {
-      setScanError(e.message || 'تعذّر قراءة الباركود')
-      showToast(e.message || 'تعذّر قراءة الباركود')
+      const msg = e.message || 'تعذّر قراءة الباركود'
+      setScanError(msg)
+      showToast(msg)
+      if (getNativeScanner()) nativeScannerMessage(msg)
     } finally {
       setScanBusy(false)
     }
-  }, [cart, editLock, resetKey, scanBusy, showToast])
+  }, [cart, editLock, resetKey, replacePage, scanBusy, showToast])
 
   function updatePrice(uid, rawValue) {
     const clean = cleanIqdInput(rawValue)
@@ -603,20 +812,6 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
   const todayWeightMg = todaySales.reduce((sum, s) => sum + Number(s.totalWeightMg || 0), 0)
   const todayPieces = todaySales.reduce((sum, s) => sum + Number(s.count || s.items?.length || 0), 0)
 
-  const karatCards = useMemo(() => {
-    const map = new Map([[21, { karat: 21, weightMg: 0, count: 0 }], [24, { karat: 24, weightMg: 0, count: 0 }]])
-    for (const s of todaySales) {
-      for (const item of s.items || []) {
-        const k = Number(item.karat)
-        const cur = map.get(k) || { karat: k, weightMg: 0, count: 0 }
-        cur.weightMg += Number(item.netMg || 0)
-        cur.count += 1
-        map.set(k, cur)
-      }
-    }
-    return [...map.values()].sort((a, b) => a.karat - b.karat)
-  }, [todaySales])
-
   const shownHistory = useMemo(
     () => (historyScope === 'today' ? sales.filter(s => !businessDate || s.businessDate === businessDate) : sales),
     [sales, historyScope, businessDate],
@@ -674,24 +869,16 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
           </div>
         </header>
 
-        <main className="m-main">
+        <main className="m-main" ref={mainRef}>
           {page === 'home' ? (
             <>
-              <div className="m-intro">
-                <div>
-                  <p className="m-muted">نقطة البيع</p>
-                  <h1>مرحباً، {sellerName}</h1>
-                </div>
-                <span className={`m-status ${online ? '' : 'is-offline'}`}>
-                  <i className="m-dot" />
-                  {online ? 'متصل بالمحل' : 'غير متصل'}
-                </span>
-              </div>
-
               <section className="m-hero">
                 <div className="m-row">
                   <span className="m-muted">إجمالي مبيعات اليوم</span>
-                  <span className="m-gold"><MIcon name="bag" /></span>
+                  <span className={`m-hero-status ${online ? '' : 'is-offline'}`}>
+                    <i className="m-dot" />
+                    {online ? 'متصل بالمحل' : 'غير متصل'}
+                  </span>
                 </div>
                 <div className="m-amount">
                   <bdi className="m-mono">{fmtIqd(todayTotalIqd, false)}</bdi>{' '}
@@ -717,8 +904,8 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                 type="button"
                 className="m-primary m-new"
                 onClick={() => {
-                  if (cart.length) setPage('sale')
-                  else { setCameraActive(true); setPage('scan') }
+                  if (cart.length) pushPage('sale')
+                  else { setCameraActive(true); pushPage('scan') }
                 }}
               >
                 <MIcon name="scan" />
@@ -727,27 +914,8 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
 
               <section className="m-section">
                 <div className="m-sectionhead">
-                  <h2>الأوزان حسب العيار</h2>
-                  <span className="m-muted">اليوم</span>
-                </div>
-                <div className="m-grid">
-                  {karatCards.map(k => (
-                    <div key={k.karat} className="m-card m-metric">
-                      <span className="m-tag">عيار {k.karat}</span>
-                      <div className="m-num">
-                        <bdi className="m-mono">{fmtWeight(k.weightMg)}</bdi>{' '}
-                        <span className="m-unit">غم</span>
-                      </div>
-                      <span className="m-muted">{k.count} قطعة</span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-
-              <section className="m-section">
-                <div className="m-sectionhead">
                   <h2>آخر المبيعات</h2>
-                  <button type="button" className="m-link" onClick={() => setPage('history')}>عرض الكل</button>
+                  <button type="button" className="m-link" onClick={() => openTab('history')}>عرض الكل</button>
                 </div>
                 {salesLoading && !sales.length ? (
                   <div className="m-card m-muted">جارٍ تحميل المبيعات…</div>
@@ -770,26 +938,32 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
           {page === 'scan' ? (
             <>
               <div className="m-intro">
-                <div>
-                  <p className="m-muted">عملية بيع</p>
-                  <h1>مسح الباركود</h1>
+                <div className="m-introw">
+                  <button
+                    type="button"
+                    className="m-iconbtn"
+                    onClick={() => {
+                      if (cart.length) replacePage('sale')
+                      else goHome()
+                    }}
+                    aria-label="رجوع"
+                  >
+                    <MIcon name="back" />
+                  </button>
+                  <div>
+                    <p className="m-muted">عملية بيع</p>
+                    <h1>مسح الباركود</h1>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  className="m-iconbtn"
-                  onClick={() => setPage(cart.length ? 'sale' : 'home')}
-                  aria-label="رجوع"
-                >
-                  <MIcon name="back" />
-                </button>
               </div>
 
               <div className="m-stack">
                 <MobileScanner
                   active={cameraActive}
-                  disabled={editLock || scanBusy}
+                  disabled={editLock}
                   resetToken={resetToken}
                   onCode={handleScanCode}
+                  onClosed={() => setCameraActive(false)}
                   onToggle={() => { setScanError(''); setCameraActive(v => !v) }}
                 />
 
@@ -809,6 +983,9 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                     onChange={e => setBarcode(e.target.value)}
                     placeholder="أدخل رمز الباركود"
                     autoComplete="off"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    enterKeyHint="go"
                     spellCheck={false}
                     disabled={editLock || scanBusy}
                   />
@@ -818,7 +995,7 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                 </form>
 
                 {cart.length ? (
-                  <button type="button" className="m-secondary" onClick={() => setPage('sale')}>
+                  <button type="button" className="m-secondary" onClick={() => replacePage('sale')}>
                     <MIcon name="back" />
                     العودة إلى عملية البيع ({cart.length})
                   </button>
@@ -901,6 +1078,7 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                             else priceRefs.current.delete(line.uid)
                           }}
                           inputMode="numeric"
+                          enterKeyHint="done"
                           autoComplete="off"
                           placeholder="0"
                           disabled={editLock}
@@ -908,6 +1086,7 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                           aria-label={`سعر بيع ${item.categoryName} ${code}`}
                           onFocus={() => setEditingUid(line.uid)}
                           onBlur={() => setEditingUid(cur => (cur === line.uid ? null : cur))}
+                          onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
                           onChange={e => updatePrice(line.uid, e.target.value)}
                         />
                       </div>
@@ -927,7 +1106,7 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                   type="button"
                   className="m-secondary"
                   disabled={editLock}
-                  onClick={() => { setScanError(''); setCameraActive(true); setPage('scan') }}
+                  onClick={() => { setScanError(''); setCameraActive(true); replacePage('scan') }}
                 >
                   <MIcon name="plus" />
                   {cart.length ? 'مسح قطعة أخرى' : 'مسح قطعة للبيع'}
@@ -1041,22 +1220,23 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
 
         {page !== 'scan' ? (
           <nav className="m-nav" aria-label="التنقل">
-            <button type="button" className={page === 'home' ? 'is-active' : ''} onClick={() => setPage('home')}>
+            <button type="button" className={page === 'home' ? 'is-active' : ''} aria-current={page === 'home' ? 'page' : undefined} onClick={goHome}>
               <MIcon name="home" />
               الرئيسية
             </button>
             <button
               type="button"
               className={page === 'sale' ? 'is-active' : ''}
+              aria-current={page === 'sale' ? 'page' : undefined}
               onClick={() => {
-                if (cart.length) setPage('sale')
-                else { setScanError(''); setCameraActive(true); setPage('scan') }
+                if (cart.length) openTab('sale')
+                else { setScanError(''); setCameraActive(true); openTab('scan') }
               }}
             >
               <span className="m-scanicon"><MIcon name="scan" /></span>
               البيع{cart.length ? ` · ${cart.length}` : ''}
             </button>
-            <button type="button" className={page === 'history' ? 'is-active' : ''} onClick={() => setPage('history')}>
+            <button type="button" className={page === 'history' ? 'is-active' : ''} aria-current={page === 'history' ? 'page' : undefined} onClick={() => openTab('history')}>
               <MIcon name="history" />
               مبيعاتي
             </button>
@@ -1088,6 +1268,16 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                       <MIcon name="lock" />
                       قفل الشاشة
                     </button>
+                    {typeof window !== 'undefined' && typeof window.SiyaghaAndroid?.openPairing === 'function' ? (
+                      <button
+                        type="button"
+                        className="m-secondary"
+                        onClick={() => { setSheet(null); window.SiyaghaAndroid.openPairing() }}
+                      >
+                        <MIcon name="scan" />
+                        تبديل الربط (مسح QR)
+                      </button>
+                    ) : null}
                     <button type="button" className="m-dangerbtn" onClick={doLogout}>
                       <MIcon name="logout" />
                       تسجيل الخروج
@@ -1149,9 +1339,10 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                       className="m-primary"
                       onClick={() => {
                         setSheet(null)
+                        sheetRef.current = null
                         setScanError('')
                         setCameraActive(true)
-                        setPage('scan')
+                        pushPage('scan')
                       }}
                     >
                       <MIcon name="scan" />
@@ -1167,7 +1358,7 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                     <button
                       type="button"
                       className="m-secondary"
-                      onClick={() => { setSheet(null); setPage('home') }}
+                      onClick={() => { setSheet(null); sheetRef.current = null; goHome() }}
                     >
                       الرئيسية
                     </button>

@@ -1,0 +1,41 @@
+com.siyagha.seller.app-tracing-ktx-1.3.0-0 C:\Users\aziz\.gradle\caches\8.11.1\transforms\0266efe5877bd17d08394f194a8fed4b\transformed\tracing-ktx-1.3.0\res
+com.siyagha.seller.app-activity-ktx-1.10.0-1 C:\Users\aziz\.gradle\caches\8.11.1\transforms\0416fa2968ac430042bbfdc63a9255c9\transformed\activity-ktx-1.10.0\res
+com.siyagha.seller.app-savedstate-1.2.1-2 C:\Users\aziz\.gradle\caches\8.11.1\transforms\1b6e27b676ba4270a8a32e63b9ca4559\transformed\savedstate-1.2.1\res
+com.siyagha.seller.app-featurecombinationquery-1.6.2-3 C:\Users\aziz\.gradle\caches\8.11.1\transforms\1bb4b2c67fbb28443403a891d582095d\transformed\featurecombinationquery-1.6.2\res
+com.siyagha.seller.app-appcompat-1.7.0-4 C:\Users\aziz\.gradle\caches\8.11.1\transforms\27d3fd0fe057a18080086105366206b8\transformed\appcompat-1.7.0\res
+com.siyagha.seller.app-activity-1.10.0-5 C:\Users\aziz\.gradle\caches\8.11.1\transforms\3850447558511c60a433e49ebb5e4e9c\transformed\activity-1.10.0\res
+com.siyagha.seller.app-viewfinder-core-1.5.1-6 C:\Users\aziz\.gradle\caches\8.11.1\transforms\3bc35ad02b14eb56029e939dc05a16b8\transformed\viewfinder-core-1.5.1\res
+com.siyagha.seller.app-core-backported-fixes-1.0.0-7 C:\Users\aziz\.gradle\caches\8.11.1\transforms\482d6077304a0a8edbf8d31dab526bff\transformed\core-backported-fixes-1.0.0\res
+com.siyagha.seller.app-savedstate-ktx-1.2.1-8 C:\Users\aziz\.gradle\caches\8.11.1\transforms\50963c3fb7f836c8fa3596a0a4b23fbe\transformed\savedstate-ktx-1.2.1\res
+com.siyagha.seller.app-emoji2-1.3.0-9 C:\Users\aziz\.gradle\caches\8.11.1\transforms\53a37be1c842f67d2a591fcccb4add39\transformed\emoji2-1.3.0\res
+com.siyagha.seller.app-exifinterface-1.4.2-10 C:\Users\aziz\.gradle\caches\8.11.1\transforms\5a8301238848857ce887a9fb1d9f89a6\transformed\exifinterface-1.4.2\res
+com.siyagha.seller.app-lifecycle-process-2.6.2-11 C:\Users\aziz\.gradle\caches\8.11.1\transforms\5e68144f3e5e11e3a260c331db70f030\transformed\lifecycle-process-2.6.2\res
+com.siyagha.seller.app-lifecycle-livedata-2.6.2-12 C:\Users\aziz\.gradle\caches\8.11.1\transforms\63725595c061a757a1e0f851be0af4b6\transformed\lifecycle-livedata-2.6.2\res
+com.siyagha.seller.app-lifecycle-viewmodel-savedstate-2.6.2-13 C:\Users\aziz\.gradle\caches\8.11.1\transforms\6cd9ee09f30eabad9e6138a15d20b1f1\transformed\lifecycle-viewmodel-savedstate-2.6.2\res
+com.siyagha.seller.app-lifecycle-viewmodel-ktx-2.6.2-14 C:\Users\aziz\.gradle\caches\8.11.1\transforms\712bbd5e30811c6851c42c70225b1a3f\transformed\lifecycle-viewmodel-ktx-2.6.2\res
+com.siyagha.seller.app-core-1.15.0-15 C:\Users\aziz\.gradle\caches\8.11.1\transforms\7149becf33a93c257a63c667844b64f0\transformed\core-1.15.0\res
+com.siyagha.seller.app-camera-lifecycle-1.6.2-16 C:\Users\aziz\.gradle\caches\8.11.1\transforms\7b5a13f612173f51c97f7fd3f1694e9b\transformed\camera-lifecycle-1.6.2\res
+com.siyagha.seller.app-camera-view-1.6.2-17 C:\Users\aziz\.gradle\caches\8.11.1\transforms\8aa5c91d9a3cb0508d03550b7ed69457\transformed\camera-view-1.6.2\res
+com.siyagha.seller.app-core-ktx-1.15.0-18 C:\Users\aziz\.gradle\caches\8.11.1\transforms\9570484527130c0c8071e42c2e64c124\transformed\core-ktx-1.15.0\res
+com.siyagha.seller.app-fragment-1.5.4-19 C:\Users\aziz\.gradle\caches\8.11.1\transforms\96e724145a6f581770dc30563c0bb716\transformed\fragment-1.5.4\res
+com.siyagha.seller.app-startup-runtime-1.1.1-20 C:\Users\aziz\.gradle\caches\8.11.1\transforms\9de5a1fce60b1ea79e71e4d87f79d0ac\transformed\startup-runtime-1.1.1\res
+com.siyagha.seller.app-emoji2-views-helper-1.3.0-21 C:\Users\aziz\.gradle\caches\8.11.1\transforms\a10c3f7f92e2962b2500cde389e8d135\transformed\emoji2-views-helper-1.3.0\res
+com.siyagha.seller.app-lifecycle-viewmodel-2.6.2-22 C:\Users\aziz\.gradle\caches\8.11.1\transforms\a27e97a4d626185e64dd6b14a20e0f1d\transformed\lifecycle-viewmodel-2.6.2\res
+com.siyagha.seller.app-core-runtime-2.2.0-23 C:\Users\aziz\.gradle\caches\8.11.1\transforms\aa7b6839ffdc6c248008d7babc87c47c\transformed\core-runtime-2.2.0\res
+com.siyagha.seller.app-lifecycle-livedata-core-2.6.2-24 C:\Users\aziz\.gradle\caches\8.11.1\transforms\aca9beb2fcc4ac155f03c6f58fd21b0d\transformed\lifecycle-livedata-core-2.6.2\res
+com.siyagha.seller.app-appcompat-resources-1.7.0-25 C:\Users\aziz\.gradle\caches\8.11.1\transforms\add3cec8e7600badef0f33046d3bd8ac\transformed\appcompat-resources-1.7.0\res
+com.siyagha.seller.app-lifecycle-runtime-ktx-2.6.2-26 C:\Users\aziz\.gradle\caches\8.11.1\transforms\b38f4e618f2379ec3d563a1169a0ce59\transformed\lifecycle-runtime-ktx-2.6.2\res
+com.siyagha.seller.app-profileinstaller-1.4.0-27 C:\Users\aziz\.gradle\caches\8.11.1\transforms\d475125e2f082fed8f0a3fac502f1427\transformed\profileinstaller-1.4.0\res
+com.siyagha.seller.app-lifecycle-runtime-2.6.2-28 C:\Users\aziz\.gradle\caches\8.11.1\transforms\e692e8dac516733ed6f516f810a1bb04\transformed\lifecycle-runtime-2.6.2\res
+com.siyagha.seller.app-camera-camera2-1.6.2-29 C:\Users\aziz\.gradle\caches\8.11.1\transforms\f7c95b0e2006779d546f8ca9d9f7d8a1\transformed\camera-camera2-1.6.2\res
+com.siyagha.seller.app-camera-video-1.6.2-30 C:\Users\aziz\.gradle\caches\8.11.1\transforms\fa48e8a35141cf703999c6c466a4ca2a\transformed\camera-video-1.6.2\res
+com.siyagha.seller.app-annotation-experimental-1.4.1-31 C:\Users\aziz\.gradle\caches\8.11.1\transforms\fb1f066bb2d534fd286df73efe66d7e3\transformed\annotation-experimental-1.4.1\res
+com.siyagha.seller.app-camera-core-1.6.2-32 C:\Users\aziz\.gradle\caches\8.11.1\transforms\fb824a4489e090b7ff80b91618f80dbc\transformed\camera-core-1.6.2\res
+com.siyagha.seller.app-camera-camera2-pipe-1.6.2-33 C:\Users\aziz\.gradle\caches\8.11.1\transforms\feadb21ebc5b7dfda389ed9112de653f\transformed\camera-camera2-pipe-1.6.2\res
+com.siyagha.seller.app-pngs-34 D:\2026\نظام الصياغ\Siyagha\android\app\build\generated\res\pngs\debug
+com.siyagha.seller.app-resValues-35 D:\2026\نظام الصياغ\Siyagha\android\app\build\generated\res\resValues\debug
+com.siyagha.seller.app-packageDebugResources-36 D:\2026\نظام الصياغ\Siyagha\android\app\build\intermediates\incremental\debug\packageDebugResources\merged.dir
+com.siyagha.seller.app-packageDebugResources-37 D:\2026\نظام الصياغ\Siyagha\android\app\build\intermediates\incremental\debug\packageDebugResources\stripped.dir
+com.siyagha.seller.app-debug-38 D:\2026\نظام الصياغ\Siyagha\android\app\build\intermediates\merged_res\debug\mergeDebugResources
+com.siyagha.seller.app-debug-39 D:\2026\نظام الصياغ\Siyagha\android\app\src\debug\res
+com.siyagha.seller.app-main-40 D:\2026\نظام الصياغ\Siyagha\android\app\src\main\res
