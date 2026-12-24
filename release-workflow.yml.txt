@@ -1,0 +1,117 @@
+# سير الإصدار الآلي — يُنشئ إصدار GitHub مع مثبّت ويندوز وحزمة أندرويد عند كل دمج في main
+# لتشغيله: انقل محتوى هذا الملف إلى .github/workflows/release.yml (تكامل GitHub الحالي يفتقد صلاحية workflows فلا يمكن دفعها عبر API مباشرة)
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'وسم الإصدار (اختياري، مثل v0.0.2) — اتركه فارغاً لاشتقاقه من package.json'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - name: تنزيل الشيفرة
+        uses: actions/checkout@v4
+
+      - name: تجهيز Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: تثبيت الاعتماديات
+        run: npm ci --legacy-peer-deps
+
+      - name: تثبيت اعتماديات tooling
+        run: npm ci --prefix tooling --legacy-peer-deps
+
+      - name: بناء واجهة الويب
+        run: npm run build
+
+      - name: تثبيت أدوات التغليف
+        run: npm --prefix tooling run setup-build
+
+      - name: بناء المثبّت
+        run: node tooling/build.cjs
+        env:
+          SIYAGHA_BUILD_TARGETS: nsis,dir
+
+      - name: فحص النسخة المحزّبة ذاتياً
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath ".\release\win-unpacked\Siyagha.exe" -ArgumentList "--p0-test" -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            if (Test-Path ".\evidence\packaged\smoke-failure.txt") { Get-Content ".\evidence\packaged\smoke-failure.txt" }
+            exit 1
+          }
+          Get-Content ".\evidence\packaged\smoke.json"
+
+      - name: تحديد وسم الإصدار
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag }}"
+          if (-not $tag) { $tag = "v" + (node -p "require('./package.json').version") }
+          "TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: فحص وجود الإصدار مسبقاً
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$env:TAG" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            "SKIP=true" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          } else {
+            "SKIP=false" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+          exit 0
+
+      - name: تحضير المرفقات والملاحظات
+        shell: pwsh
+        run: |
+          @'
+          ## صياغة — الإصدار الأول
+
+          نظام إدارة محل الصياغة كتطبيق سطح مكتب ويندوز: المخزون، نقطة البيع والمبيعات، سجل الزبائن، قوالب الفواتير وطباعتها، الكسر والصهر والخالص، الموردون والتسديدات، الجرد، التقارير، والنسخ الاحتياطي المشفّر — مع بداية مشروع أندرويد.
+
+          ### المرفقات
+
+          - **Siyagha-Desktop-Setup-x64.exe** — مثبّت ويندوز x64 (NSIS). غير موقّع رقمياً وقد يظهر تحذير SmartScreen عند أول تشغيل (اختر «معلومات أكثر» ثم «تشغيل على أي حال»). تُحفظ بيانات النسخة المثبتة في %APPDATA%\Siyagha منفصلة عن بيانات التطوير.
+          - **Siyagha-Android-debug.apk** — حزمة أندرويد تجريبية ببنية تشخيصية للتقييم فقط (ليست نسخة إنتاج).
+
+          ### التحقق قبل النشر
+
+          - بُني هذا المثبّت آلياً على GitHub Actions (ويندوز x64) من الشيفرة نفسها.
+          - فُحصت النسخة المحزّبة ذاتياً بوضع --p0-test: إنشاء قاعدة بيانات مؤقتة، إعداد المحل، إنشاء حساب المالك، تسجيل الدخول، جولة على لوحة التحكم والمخزون، ثم إنهاء برمز نجاح — النتيجة موثقة في سجل سير العمل (evidence/packaged/smoke.json).
+
+          ### أبرز الميزات
+
+          - سجل الزبائن وطباعة الفواتير (ترحيلات قاعدة البيانات v4 وv5)
+          - قاعدة الكسر بالعيارات (21 و24) مع الصهر والخالص
+          - نسخ احتياطي مشفّر بامتداد .sgbak مع رمز استرداد محلي
+          - واجهة عربية RTL كاملة مع أدوار وصلاحيات وسجل تدقيق
+
+          > إصدار أولي للتقييم؛ يُنصح بتجربته على بيانات تجريبية فقط.
+          '@ | Out-File -FilePath release-notes.md -Encoding utf8
+          if (Test-Path "android/app/build/outputs/apk/debug/app-debug.apk") {
+            Copy-Item "android/app/build/outputs/apk/debug/app-debug.apk" "Siyagha-Android-debug.apk"
+          }
+
+      - name: نشر الإصدار
+        if: env.SKIP != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $assets = @("release/Siyagha-Desktop-Setup-x64.exe")
+          if (Test-Path "Siyagha-Android-debug.apk") { $assets += "Siyagha-Android-debug.apk" }
+          gh release create "$env:TAG" $assets --title "صياغة $env:TAG" --notes-file release-notes.md
+          if ($LASTEXITCODE -ne 0) { exit 1 }
