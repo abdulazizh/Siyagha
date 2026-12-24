@@ -2,7 +2,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const os = require('node:os')
-const { randomBytes, randomUUID } = require('node:crypto')
+const { randomBytes, randomUUID, createCipheriv, createDecipheriv } = require('node:crypto')
 const ExcelJS = require('exceljs')
 const { openDatabase, generateDbKey } = require('../database/connection.cjs')
 const { createApp } = require('../services/app.cjs')
@@ -23,11 +23,45 @@ function powershell(script,input=''){
   return result.stdout.trim().replace(/^\uFEFF/,'')
 }
 function dpapi(bytes,operation){
+  // Non-Windows builds keep the same call sites but swap DPAPI for the
+  // local AES-256-GCM keystore below (branch: linux-sandbox).
+  if(process.platform!=='win32')return operation==='Protect'?sandboxProtect(bytes):sandboxUnprotect(bytes)
   const input=bytes.toString('base64')
   return Buffer.from(powershell(
     'Add-Type -AssemblyName System.Security; $data=[Convert]::FromBase64String([Console]::In.ReadToEnd()); '+
     '$result=[Security.Cryptography.ProtectedData]::'+operation+
     '($data,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser); [Convert]::ToBase64String($result)',input),'base64')
+}
+
+// ---- Non-Windows key protection (branch: linux-sandbox) ----
+// Windows protects secrets with DPAPI (CurrentUser scope). On Linux/macOS we
+// keep the same contract — opaque blobs, key material stored separately from
+// the data — using AES-256-GCM with a local keystore file (0600). The keystore
+// path defaults to ./.sandbox-keystore.key next to the working directory and
+// can be overridden with SIYAGHA_KEYSTORE_FILE. Sandbox/demo grade.
+function sandboxKeyFile(){
+  return process.env.SIYAGHA_KEYSTORE_FILE || path.join(process.cwd(),'.sandbox-keystore.key')
+}
+function sandboxKeystoreKey(){
+  const file=sandboxKeyFile()
+  if(!fs.existsSync(file)){
+    fs.mkdirSync(path.dirname(file),{recursive:true})
+    fs.writeFileSync(file,randomBytes(32),{mode:0o600})
+  }
+  return fs.readFileSync(file)
+}
+function sandboxProtect(bytes){
+  const iv=randomBytes(12)
+  const cipher=createCipheriv('aes-256-gcm',sandboxKeystoreKey(),iv)
+  const enc=Buffer.concat([cipher.update(bytes),cipher.final()])
+  return Buffer.concat([Buffer.from('SB1'),iv,cipher.getAuthTag(),enc])
+}
+function sandboxUnprotect(bytes){
+  if(bytes.length<31||bytes.subarray(0,3).toString()!=='SB1')throw Error('Invalid protected blob')
+  const iv=bytes.subarray(3,15),tag=bytes.subarray(15,31),data=bytes.subarray(31)
+  const decipher=createDecipheriv('aes-256-gcm',sandboxKeystoreKey(),iv)
+  decipher.setAuthTag(tag)
+  return Buffer.concat([decipher.update(data),decipher.final()])
 }
 async function createRuntime(rootDir,phoneOrigin){
 const local=new AsyncLocalStorage()
@@ -436,6 +470,13 @@ async function pickBackupFile(input) {
 }
 async function pickDirectory(){
   if(!can(await requireActor(),'backup.manage'))fail('FORBIDDEN','هذا الإجراء متاح للمالك فقط')
+  // Linux sandbox: no folder picker, remember a fixed directory inside the
+  // data dir so the external-backup flow stays usable headless.
+  if(process.platform!=='win32'){
+    const dir=path.join(rootDir,'external-backups')
+    fs.mkdirSync(dir,{recursive:true})
+    return {canceled:false,token:rememberToken('dir',dir),dirName:path.basename(dir)}
+  }
   const dir=powershell("Add-Type -AssemblyName System.Windows.Forms; $d=New-Object Windows.Forms.FolderBrowserDialog; if($d.ShowDialog() -eq 'OK'){$d.SelectedPath}")
   if(!dir)return {canceled:true}
   return {canceled:false,token:rememberToken('dir',dir),dirName:path.basename(dir)}
@@ -472,7 +513,7 @@ async function autoStatus(actor) {
 }
 
 async function createBackupFromUi(actor, input) {
-  if (!can(actor, 'backup.manage')) fail('FORBIDDEN', 'هذا الإجراء متاح للمالك فقط')
+  if (!can(actor, 'backup.manage')) fail('FORBIDDEN', 'هذا الإجة متاح للمالك فقط')
   const requestedScope = ['LOCAL', 'EXTERNAL', 'MANUAL'].includes(input.scope) ? input.scope : 'LOCAL'
   let directory = null
   if (input.dirToken) directory = resolveToken(input.dirToken, 'dir')
@@ -712,7 +753,7 @@ function invoke(id,name,input={}){
     const actor=def.public?null:await requireActor()
     if(state.mobile&&actor&&(!isSeller(actor)||actor.id!==device.id)){clearSession();fail('AUTH_REQUIRED','حساب البائع مطلوب')}
     const data=await def.run({input,actor})
-    if(state.mobile&&data?.actor&&(!isSeller(data.actor)||data.actor.id!==device.id)){clearSession();fail('FORBIDDEN','استخدم حساب البائع')}
+    if(state.mobile&&data?.actor&&(!isSeller(data.actor)||data.actor.id!==device.id)){clearSession();fail('AUTH_REQUIRED','استخدم حساب البائع')}
     if(state.mobile&&name==='auth:session')data.pairedUsername=device.username
     if(state.mobile&&name==='auth:session'&&data?.setupRequired)fail('FORBIDDEN','أكمل إعداد المحل من الحاسوب')
     if((def.mutates||['auth:setup','auth:change-password','backup:set-external-dir','backup:clear-external-dir'].includes(name))&&data!=null)dirty=true
