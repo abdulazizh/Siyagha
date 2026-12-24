@@ -2,12 +2,16 @@ const {build,Platform,Arch}=require('electron-builder')
 const path=require('node:path')
 const fs=require('node:fs')
 require('./icon.cjs')
-const dist=path.resolve(__dirname,'runtime37')
-const version=fs.readFileSync(path.join(dist,'version'),'utf8').trim()
+const runtime37=path.join(__dirname,'runtime37')
+const useRuntime37=fs.existsSync(path.join(runtime37,'version'))
+const dist=useRuntime37?runtime37:path.dirname(require('electron'))
+const version=fs.readFileSync(path.join(dist,'version'),'utf8').trim().replace(/^v/,'')
+if(!useRuntime37&&version!==require('electron/package.json').version)throw Error('Unexpected test runtime')
 process.env.CSC_IDENTITY_AUTO_DISCOVERY='false'
+const targets=(process.env.SIYAGHA_BUILD_TARGETS||'nsis').split(',').map(t=>t.trim()).filter(Boolean)
 build({
  projectDir:path.resolve(__dirname,'..'),publish:'never',
- targets:Platform.WINDOWS.createTarget(['nsis'],Arch.x64),
+ targets:Platform.WINDOWS.createTarget(targets,Arch.x64),
  config:{
    appId:'iq.siyagha.desktop',productName:'Siyagha',
    directories:{output:'release',buildResources:'build'},
