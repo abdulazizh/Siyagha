@@ -428,8 +428,16 @@ class MainActivity : AppCompatActivity() {
                     pairingContainer.visibility == View.VISIBLE && activeDevice != null -> {
                         loadSellerApp(activeDevice!!)
                     }
-                    webView.visibility == View.VISIBLE && webView.canGoBack() -> {
-                        webView.goBack()
+                    webView.visibility == View.VISIBLE -> {
+                        webView.evaluateJavascript(
+                            """(function(){const el=document.activeElement;
+                               if(!el || !el.matches('.m-price input[inputmode="none"]')) return false;
+                               el.blur(); return true;})()"""
+                        ) { closed ->
+                            if (closed != "true" && webView.visibility == View.VISIBLE) {
+                                if (webView.canGoBack()) webView.goBack() else moveTaskToBack(true)
+                            }
+                        }
                     }
                     else -> {
                         moveTaskToBack(true)
@@ -793,7 +801,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleSellerBarcodeDecoded(text: String, format: BarcodeFormat, generation: Int) {
         val now = SystemClock.elapsedRealtime()
-        Log.i("SiyaghaScan", "barcode decoded: $text format=$format mode=$scanMode")
         // Only Code 128 is trusted from a single frame. Lenient retail
         // symbologies (EAN/UPC) must decode to the same text twice so a blurred
         // Code 128 cannot turn into a bogus 8/13-digit code.
