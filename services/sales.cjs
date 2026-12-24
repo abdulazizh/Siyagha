@@ -30,12 +30,15 @@ module.exports = function createSales(ctx) {
   async function post(actor, input = {}) {
     requirePermission(actor, 'sales.create')
     const lines = parseLines(input.lines)
-    const payload = { lines: stable([...lines].sort((a, b) => a.itemId.localeCompare(b.itemId))) }
+    const customerId = input.customerId ? String(input.customerId) : null
+    const payload = { lines: stable([...lines].sort((a, b) => a.itemId.localeCompare(b.itemId))), customer: customerId }
     return db.tx(async q => {
       const idem = await checkIdempotency(q, input.key, payload)
       if (idem.replay) return idem.replay
       await assertNoStocktake(q)
       const now = ctx.now().toISOString()
+      let customer = null
+      if (customerId) customer = await ctx.customers.loadForSale(q, customerId)
       const prepared = []
       for (const line of lines) {
         const item = await q.get(
@@ -67,14 +70,15 @@ module.exports = function createSales(ctx) {
       }
       const result = {
         saleId: operationId, operationId, number, sellerId: actor.id, sellerName: actor.displayName || actor.username,
-        businessDate: ctx.date(), createdAt: now, totalIqd, currency: 'IQD', count: prepared.length, totalWeightMg, byKarat, items: [],
+        businessDate: ctx.date(), createdAt: now, totalIqd, currency: 'IQD', count: prepared.length, totalWeightMg, byKarat,
+        customer: customer ? { ...customer } : null, items: [],
       }
       await q.run(
         `INSERT INTO operations(id, number, type, status, business_date, created_by, created_at, posted_at, post_sequence, idempotency_key, payload_digest, notes, version)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)`,
         [operationId, number, 'SALE', 'POSTED', ctx.date(), actor.id, now, now, sequence, input.key, idem.digest, cleanText(input.notes, { max: 300 })],
       )
-      await q.run('INSERT INTO sale_details(operation_id, seller_id, currency_code, total_iqd, notes) VALUES (?,?,?,?,?)', [operationId, actor.id, 'IQD', totalIqd, cleanText(input.notes, { max: 300 })])
+      await q.run('INSERT INTO sale_details(operation_id, seller_id, currency_code, total_iqd, customer_id, notes) VALUES (?,?,?,?,?,?)', [operationId, actor.id, 'IQD', totalIqd, customer ? customer.id : null, cleanText(input.notes, { max: 300 })])
       for (const { line, item, barcode } of prepared) {
         const opItemId = id()
         await q.run(
@@ -104,8 +108,10 @@ module.exports = function createSales(ctx) {
 
   async function loadSale(q, operationId) {
     const op = await q.get(
-      `SELECT o.*, sd.seller_id, sd.currency_code, sd.total_iqd, sd.notes AS sale_notes, u.display_name AS seller_name
+      `SELECT o.*, sd.seller_id, sd.currency_code, sd.total_iqd, sd.customer_id, sd.notes AS sale_notes,
+              u.display_name AS seller_name, c.customer_code AS customer_code, c.name AS customer_name, c.phone AS customer_phone
        FROM operations o JOIN sale_details sd ON sd.operation_id = o.id JOIN users u ON u.id = sd.seller_id
+       LEFT JOIN customers c ON c.id = sd.customer_id
        WHERE o.id = ? AND o.type = 'SALE'`, [operationId],
     )
     if (!op) fail('NOT_FOUND', 'عملية البيع غير موجودة', { field: 'id' })
@@ -123,6 +129,7 @@ module.exports = function createSales(ctx) {
     return {
       id: op.id, number: op.number, sellerId: op.seller_id, sellerName: op.seller_name, businessDate: op.business_date,
       createdAt: op.created_at, postedAt: op.posted_at, totalIqd: op.total_iqd, currency: op.currency_code, notes: op.sale_notes,
+      customer: op.customer_id ? { id: op.customer_id, code: op.customer_code, name: op.customer_name, phone: op.customer_phone } : null,
       count: items.length, totalWeightMg, byKarat, reversed: Boolean(reversal),
       reversal: reversal ? { id: reversal.id, number: reversal.number, postedAt: reversal.posted_at, reason: reversal.notes, createdByName: reversal.created_by_name } : null,
       items: items.map(item => ({

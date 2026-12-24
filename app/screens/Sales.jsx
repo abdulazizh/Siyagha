@@ -4,6 +4,7 @@ import { ipc, fmtWeight, fmtIqd, fmtDateTime, perm } from '../lib/api'
 import { PageHeader, Tabs, LoadingState, ErrorState, EmptyState, Modal, StatusPill, useAsync, useToast } from '../lib/ui'
 import Icon from '../lib/icons'
 import ReversalModal from '../lib/Reversal'
+import InvoicePrintModal from '../lib/InvoicePrint'
 import POS from './POS'
 
 const EMPTY_FILTERS = { from: '', to: '' }
@@ -17,6 +18,7 @@ export default function Sales({ actor, params, navigate }) {
   const [detail, setDetail] = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [reverseTarget, setReverseTarget] = useState(null)
+  const [printSale, setPrintSale] = useState(null)
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [applied, setApplied] = useState(EMPTY_FILTERS)
   const [exporting, setExporting] = useState(null)
@@ -114,7 +116,7 @@ export default function Sales({ actor, params, navigate }) {
           {log.loading && !log.data ? <LoadingState/> : log.error && !log.data ? <ErrorState error={log.error} onRetry={log.reload}/> : !rows.length ?
             <EmptyState icon={<Icon name="clock"/>} title="لا توجد حركات مسجّلة"/> :
             <div className="table-wrap"><table className="table">
-              <thead><tr>{['الوقت','التاريخ','رقم البيع','البائع','الباركود','الصنف','العيار','الصافي (غ)','السعر','الحالة'].map(title=><th scope="col" key={title}>{title}</th>)}</tr></thead>
+              <thead><tr>{['الوقت','التاريخ','رقم البيع','البائع','الزبون','الباركود','الصنف','العيار','الصافي (غ)','السعر','الحالة'].map(title=><th scope="col" key={title}>{title}</th>)}</tr></thead>
               <tbody>{rows.map((row, index) =>
                 <tr key={row.number + '-' + row.barcode + '-' + index}>
                   <td className="ltr">{row.time}</td>
@@ -124,6 +126,7 @@ export default function Sales({ actor, params, navigate }) {
                       aria-label={'تفاصيل عملية البيع ' + row.number}>{row.number}</button>
                   </td>
                   <td>{row.sellerName}</td>
+                  <td>{row.customerName ? row.customerName : <span className="muted">—</span>}</td>
                   <td><span className="code-chip">{row.barcode}</span></td>
                   <td>{row.categoryName}</td>
                   <td><bdi>{row.karat}</bdi></td>
@@ -145,6 +148,11 @@ export default function Sales({ actor, params, navigate }) {
         size="lg"
         footer={
           <>
+            {detail ? (
+              <button type="button" className="btn btn-secondary" onClick={() => setPrintSale({ saleId: detail.id, number: detail.number })}>
+                <Icon name="print" className="icon-sm" /> طباعة فاتورة
+              </button>
+            ) : null}
             {detail && detail.reversed ? null : detail && perm(actor, 'operations.reverse') ? (
               <button type="button" className="btn btn-danger" onClick={() => setReverseTarget({ id: detail.id, number: detail.number, typeLabel: 'بيع', totalLabel: fmtIqd(detail.totalIqd) })}>عكس العملية</button>
             ) : null}
@@ -161,6 +169,9 @@ export default function Sales({ actor, params, navigate }) {
               </div>
             ) : null}
             <div className="detail-grid">
+              {detail.customer ? (
+                <div className="detail-box"><span>الزبون</span><strong>{detail.customer.name}{detail.customer.phone ? ' · ' + detail.customer.phone : ''}</strong></div>
+              ) : null}
               <div className="detail-box"><span>الإجمالي</span><strong className="ltr">{fmtIqd(detail.totalIqd)}</strong></div>
               <div className="detail-box"><span>القطع</span><strong className="ltr">{detail.count}</strong></div>
               <div className="detail-box"><span>صافي الوزن</span><strong className="ltr">{fmtWeight(detail.totalWeightMg)} غ</strong></div>
@@ -198,6 +209,17 @@ export default function Sales({ actor, params, navigate }) {
         onClose={() => setReverseTarget(null)}
         onDone={refresh}
       />
+
+      {printSale ? (
+        <InvoicePrintModal
+          open
+          saleId={printSale.saleId}
+          saleNumber={printSale.number}
+          actor={actor}
+          navigate={navigate}
+          onClose={() => setPrintSale(null)}
+        />
+      ) : null}
     </div>
   )
 }

@@ -48,6 +48,12 @@
     "statement": "suppliers:statement",
     "opening": "suppliers:opening"
   },
+  "customers": {
+    "list": "customers:list",
+    "save": "customers:save",
+    "setActive": "customers:set-active",
+    "history": "customers:history"
+  },
   "settlements": {
     "preview": "settlements:preview",
     "post": "settlements:post"
@@ -124,6 +130,15 @@
     "batch": "labels:batch",
     "jobStatus": "labels:job-status",
     "print": "labels:print"
+  },
+  "invoices": {
+    "list": "invoices:list",
+    "saveTemplate": "invoices:save-template",
+    "uploadTemplate": "invoices:upload-template",
+    "setDefault": "invoices:set-default",
+    "deleteTemplate": "invoices:delete-template",
+    "render": "invoices:render",
+    "preview": "invoices:preview"
   },
   "backup": {
     "history": "backup:history",

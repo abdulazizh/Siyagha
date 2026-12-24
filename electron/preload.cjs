@@ -35,7 +35,9 @@ group('receiving', {
   removeLine: 'receiving:remove-line', setFee: 'receiving:set-fee', setExpected: 'receiving:set-expected',
   review: 'receiving:review', discard: 'receiving:discard', post: 'receiving:post', pickImport: 'receiving:pick-import',
 })
-group('sales', { post: 'sales:post', list: 'sales:list', get: 'sales:get' })
+group('customers', { list: 'customers:list', save: 'customers:save', setActive: 'customers:set-active', history: 'customers:history' })
+group('invoices', { list: 'invoices:list', saveTemplate: 'invoices:save-template', uploadTemplate: 'invoices:upload-template', setDefault: 'invoices:set-default', deleteTemplate: 'invoices:delete-template', render: 'invoices:render', preview: 'invoices:preview' })
+group('sales', { post: 'sales:post', list: 'sales:list', get: 'sales:get', status: 'sales:status' })
 group('scrap', { state: 'scrap:state', post: 'scrap:post', addContainer: 'scrap:add-container' })
 group('pure', { post: 'pure:post' })
 group('melting', { preview: 'melting:preview', post: 'melting:post' })

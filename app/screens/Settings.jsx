@@ -241,6 +241,15 @@ export default function Settings({ actor, params, navigate, onIdentitySaved }) {
       <div>
         {subPageHead('قوالب تقارير Word')}
         <WordTemplates />
+        <section className="panel" style={{ marginTop: 12 }}>
+          <div className="panel-head"><h2>قوالب فواتير الزبائن</h2></div>
+          <div className="panel-body stack-sm">
+            <p className="muted" style={{ margin: 0 }}>تصميم فاتورة الزبون، رفع قوالب HTML جاهزة، واختيار القالب الافتراضي الذي تُطبع به الفواتير بعد كل بيع.</p>
+            <button type="button" className="btn btn-secondary" onClick={() => navigate('invoices')}>
+              فتح شاشة الفواتير
+            </button>
+          </div>
+        </section>
       </div>
     )
   }
