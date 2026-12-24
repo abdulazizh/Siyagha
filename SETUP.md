@@ -18,13 +18,13 @@ if (!(Test-Path server/license-config.cjs)) {
 
 المستودع يحتوي على مصدر التطبيق ومخطط قاعدة البيانات واختبارات ببيانات وهمية. احفظ نسخ بيانات المحل الاحتياطية ومفاتيح الاسترداد بصورة مستقلة.
 
-## بناء مثبّت الإصدار (P0)
+## بناء مثبّت الإصدار
 
 على ويندوز، وبعد `npm ci` و`npm ci --prefix tooling` و`npm run build`:
 
 ```powershell
 npm --prefix tooling run setup-build   # مرة واحدة: يثبت electron وelectron-builder
-node tooling/build.cjs                 # ينتج release/Siyagha-P0-Setup-x64.exe
+node tooling/build.cjs                 # ينتج release/Siyagha-Desktop-Setup-x64.exe
 ```
 
-الإصدار الرسمي يُبنى ويُنشر آلياً عبر GitHub Actions عند الدمج في `main` (راجع `.github/workflows/release.yml`)، ويتحقق من النسخة المحزّمة بوضع `--p0-test` قبل النشر. وسم الإصدار مشتق من `version` في `package.json`، ولتجاوز الوسم شغّل السير يدوياً من تبويب Actions مع تحديد وسم جديد.
+الإصدار الرسمي يُبنى ويُنشر آلياً عبر GitHub Actions عند الدمج في `main` (راجع `.github/workflows/release.yml`)، ويتحقق من النسخة المحزّبة بوضع `--p0-test` قبل النشر. وسم الإصدار مشتق من `version` في `package.json`، ولتجاوز الوسم شغّل السير يدوياً من تبويب Actions مع تحديد وسم جديد.
