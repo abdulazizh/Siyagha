@@ -1,7 +1,7 @@
 /* Sales tokens and component rules from prototype V0.7. */
 .sales-v07 { --line:#dce4e2; --paper:#f4f6f5; --soft:#edf4f2; --muted:#526b6b; --gold:#c6a46a; --focus:#8b6b35; --digits:"Segoe UI",Arial,sans-serif; direction:rtl; font:400 14px/1.6 var(--font-ui); font-variant-numeric:tabular-nums; }
 :root[data-theme="dark"] .sales-v07 { --line:#365256; --paper:#132427; --soft:#294449; --muted:#a4b9b7; --focus:#e5be7b; }
-.sales-v07 :is(input,button) {font-family:inherit;color:inherit}
+.sales-v07 :is(input,button) {font-family:inherit}
 .sales-v07 .panel {border-color:var(--line)}
 .sales-v07 :is(.item-code .code,.sale-item .num,.sale-total .num,.sale-weight .num) {font-family:var(--digits)}
 .sales-v07 .sale-total {display:block}

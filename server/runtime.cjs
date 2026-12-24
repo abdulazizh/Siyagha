@@ -360,10 +360,18 @@ channel('operations:reverse', { mutates: true }, async ({ input, actor }) => hos
 channel('access:overview', {}, async ({ actor }) => {
  const data=await host.app.access.overview(actor)
  for(const user of data.users)user.phone=phones.status(user.id)
- return {...data,phoneOrigin:phones.origin}
+ return {...data,phoneOrigin:phones.origin,phoneNetwork:actor.roleCodes.includes('owner')?phones.network?.status():undefined}
 })
 channel('access:phone', {}, async ({actor,input})=>{
  if(!actor.roleCodes.includes('owner')||!actor.permissions.includes('access.manage'))fail('FORBIDDEN','الربط للمالك فقط')
+ if(phones.network&&['trust','disable','refresh'].includes(input.action)){
+   return phones.network.refresh(input.action,input.networkId)
+ }
+ if(phones.network&&input.action==='certificate'){
+   const base64=phones.network.publicCA()
+   if(!base64)fail('INVALID_INPUT','خدمة الهاتف متوقفة')
+   return {download:base64,filePath:'Siyagha-CA.crt'}
+ }
  const id=String(input.userId||'')
  if(input.action==='revoke'){phones.revoke(id);return true}
  const user=await host.app.auth.loadActor(id)

@@ -18,14 +18,26 @@ const outDir = process.argv[3] || process.cwd()
 if (!host || !isIPv4(host)) throw Error('Usage: node tooling/phone-cert.cjs <private-ipv4> [outDir]')
 if (!/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) throw Error('Private IPv4 only')
 
-// Only the public CA certificate is exported. Never persist the signing key.
+// Standalone certificates are disposable. Automatic renewals use the same
+// issuer on this Windows account so a DHCP change doesn't require a new CA.
+const automatic = process.argv[4] === '--auto'
+const issuerFile = path.join(path.dirname(outDir),'phone-issuer.dpapi')
+const protect = automatic ? require('../server/runtime.cjs').dpapi : null
+function issuer(){
+if(automatic && fs.existsSync(issuerFile)){
+  const stored=JSON.parse(protect(fs.readFileSync(issuerFile),'Unprotect').toString())
+  const ca=forge.pki.certificateFromPem(stored.cert)
+  if(ca.validity.notAfter.getTime()>Date.now()+7*86400000){
+    return {ca,privateKey:forge.pki.privateKeyFromPem(stored.key)}
+  }
+}
 const signer = forge.pki.rsa.generateKeyPair(2048)
 const ca = forge.pki.createCertificate()
 ca.publicKey = signer.publicKey
 ca.serialNumber = '01'+require('node:crypto').randomBytes(15).toString('hex')
 ca.validity.notBefore = new Date(Date.now()-3600000)
 ca.validity.notAfter = new Date(Date.now()+825*86400000)
-ca.setSubject([{name:'commonName',value:'Siyagha Shop CA '+host}])
+ca.setSubject([{name:'commonName',value:'Siyagha Shop CA '+(automatic?ca.serialNumber.slice(-8):host)}])
 ca.setIssuer(ca.subject.attributes)
 ca.setExtensions([
   {name:'basicConstraints',critical:true,cA:true,pathLenConstraint:0},
@@ -33,12 +45,22 @@ ca.setExtensions([
   {name:'subjectKeyIdentifier'}
 ])
 ca.sign(signer.privateKey,forge.md.sha256.create())
+if(automatic){
+  const sealed=protect(Buffer.from(JSON.stringify({
+    cert:forge.pki.certificateToPem(ca),key:forge.pki.privateKeyToPem(signer.privateKey)
+  })),'Protect')
+  fs.writeFileSync(issuerFile+'.tmp',sealed,{mode:0o600})
+  fs.renameSync(issuerFile+'.tmp',issuerFile)
+}
+return {ca,privateKey:signer.privateKey}
+}
+const {ca,privateKey}=issuer()
 const keys = forge.pki.rsa.generateKeyPair(2048)
 const cert = forge.pki.createCertificate()
-cert.serialNumber = '01'
+cert.serialNumber = '01'+require('node:crypto').randomBytes(15).toString('hex')
 cert.publicKey = keys.publicKey
 cert.validity.notBefore = new Date(Date.now() - 60000)
-cert.validity.notAfter = new Date(Date.now() + 820 * 24 * 60 * 60 * 1000)
+cert.validity.notAfter = new Date(Math.min(ca.validity.notAfter.getTime(), Date.now() + 820 * 86400000))
 cert.setSubject([{ name: 'commonName', value: 'Siyagha Shop' }])
 cert.setIssuer(ca.subject.attributes)
 cert.setExtensions([
@@ -47,7 +69,7 @@ cert.setExtensions([
   { name: 'extKeyUsage', serverAuth: true },
   { name: 'subjectAltName', altNames: [{ type: 7, ip: host }] },
 ])
-cert.sign(signer.privateKey, forge.md.sha256.create())
+cert.sign(privateKey, forge.md.sha256.create())
 
 fs.mkdirSync(outDir, { recursive: true })
 const certFile = path.join(outDir, 'phone-cert.pem')

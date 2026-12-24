@@ -80,34 +80,55 @@ function startListener(server,host,port){
   server.listen(port,host,()=>resolve(server.address().port))
  })
 }
-async function launch({rootDir,port=47831,phone,license=require('./gate.cjs')(rootDir)}){
+async function launch({rootDir,port=47831,phone,autoPhone=false,license=require('./gate.cjs')(rootDir)}){
  const servers=[]
  let runtime
- let ready=false
+ let ready=false, seller, network, monitor
  const mount=async(server,host,requested,mobile=false)=>{
    let serve
    server.on('request',(req,res)=>{if(!ready){res.writeHead(503);res.end();return}return serve(req,res)})
    const bound=await startListener(server,host,requested)
    servers.push(server)
-   const origin=(mobile?'https://':'http://')+(mobile&&phone.domain||host)+':'+bound
-   return {origin,url:origin+'/',init:()=>{serve=handler(runtime,{origin,mobile,license})}}
+   const origin=(mobile?'https://':'http://')+(mobile&&phone?.domain||host)+':'+bound
+   return {server,origin,url:origin+'/',init:()=>{serve=handler(runtime,{origin,mobile,license})}}
+ }
+ async function switchPhone(options){
+   if(seller){
+     const old=seller.server
+     seller=null
+     runtime.phones.setOrigin(undefined)
+     servers.splice(servers.indexOf(old),1)
+     const closed=new Promise(resolve=>old.close(resolve))
+     old.closeAllConnections()
+     await closed
+   }
+   if(!options)return
+   const {host,cert,key}=options
+   if(!isIPv4(host)||!/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host))throw Error('Private IPv4 only')
+   seller=await mount(https.createServer({cert:fs.readFileSync(cert),key:fs.readFileSync(key),minVersion:'TLSv1.2'}),host,8443,true)
+   runtime.phones.setOrigin(seller.origin)
+   seller.init()
  }
  async function close(){
    ready=false
+   clearInterval(monitor)
+   await network?.idle()
    for(const server of servers){server.close();server.closeAllConnections()}
    if(runtime)await runtime.close()
  }
  try{
    const desktop=await mount(http.createServer(),local,port)
-   let seller
-   if(phone){
-     const {host,cert,key}=phone
-     if(!isIPv4(host)||!/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host))throw Error('Private IPv4 only')
-     seller=await mount(https.createServer({cert:fs.readFileSync(cert),key:fs.readFileSync(key),minVersion:'TLSv1.2'}),host,8443,true)
+   runtime=await createRuntime(rootDir)
+   if(phone)await switchPhone(phone)
+   else if(autoPhone){
+     network=require('./shop-network.cjs').controller(rootDir,switchPhone)
+     runtime.phones.network=network
+     await network.refresh()
+     monitor=setInterval(()=>{if(network.status().enabled)network.refresh()},20000)
+     monitor.unref()
    }
-   runtime=await createRuntime(rootDir,seller?.origin)
-   desktop.init();seller?.init();ready=true
-   return {url:desktop.url,phoneUrl:seller?.url,close}
+   desktop.init();ready=true
+   return {url:desktop.url,get phoneUrl(){return seller?.url},close}
  }catch(e){await close();throw e}
 }
 module.exports={handler,launch}

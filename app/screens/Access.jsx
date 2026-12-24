@@ -23,6 +23,29 @@ export default function Access({ actor, embedded }) {
   const [tab, setTab] = useState('users')
   const [pair,setPair]=useState(null)
   const [phoneBusy,setPhoneBusy]=useState(false)
+  const network=overview.data?.phoneNetwork
+  useEffect(()=>{
+    if(!network||tab!=='users')return
+    const timer=setInterval(()=>{
+      if(!document.hidden&&!phoneBusy)overview.reload()
+    },15000)
+    return ()=>clearInterval(timer)
+  },[Boolean(network),tab,phoneBusy,overview.reload])
+  useEffect(()=>{
+    if(pair&&pair.origin!==overview.data?.phoneOrigin){
+      setPair(null)
+      toast.error('تغيّر عنوان الخدمة. أنشئ رمز ربط جديدًا.')
+    }
+  },[pair,overview.data?.phoneOrigin])
+  async function phoneService(action,choice){
+    if(action==='trust'&&!window.confirm('تشغيل خدمة البائع تلقائيًا على شبكة المحل المتصلة بالعنوان '+choice.host+'؟ لا تعتمد شبكة عامة أو غير موثوقة.'))return
+    setPhoneBusy(true)
+    try{
+      const result=await ipc('access','phone',{action,networkId:choice?.id})
+      if(result.error)toast.error(result.error)
+      if(action!=='certificate')await overview.reload()
+    }catch(e){toast.error(e.message)}finally{setPhoneBusy(false)}
+  }
   async function managePhone(user,action='invite'){
     if(action==='revoke'&&!window.confirm('إلغاء ربط هاتف '+user.username+' وإبطال الرمز؟'))return
     setPhoneBusy(true)
@@ -175,6 +198,19 @@ export default function Access({ actor, embedded }) {
               <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}><Icon name="plus" className="icon-sm" /> مستخدم جديد</button>
             </div>
           </div>
+          {network&&<div className="panel-body stack-sm">
+            <div className="row" style={{flexWrap:'wrap'}}>
+              <strong>خدمة هاتف البائع</strong>
+              <span>{network.host?'تعمل على شبكة المحل':network.enabled?'بانتظار شبكة المحل':'متوقفة'}</span>
+              {network.host&&<bdi dir="ltr">{overview.data.phoneOrigin}</bdi>}
+              <button type="button" className="btn btn-secondary btn-sm" disabled={phoneBusy} onClick={()=>phoneService('refresh')}>فحص الشبكة</button>
+              {network.host&&<button type="button" className="btn btn-secondary btn-sm" disabled={phoneBusy} onClick={()=>phoneService('certificate')}>تنزيل شهادة الهاتف</button>}
+              {network.enabled&&<button type="button" className="btn btn-ghost btn-sm" disabled={phoneBusy} onClick={()=>phoneService('disable')}>إيقاف التشغيل التلقائي</button>}
+            </div>
+            {network.error&&<p role="alert">{network.error}</p>}
+            {!network.host&&network.choices.map(choice=><button type="button" key={choice.id+choice.host} className="btn btn-secondary btn-sm" disabled={phoneBusy} onClick={()=>phoneService('trust',choice)}>اعتماد شبكة المحل للتشغيل التلقائي <bdi>{choice.host}</bdi></button>)}
+            <p className="muted small">{network.host?'اتصل بالشبكة نفسها من الهاتف. إذا لم تكن الشهادة موثوقة، انقل شهادة المحل إلى الهاتف وثبّتها قبل مسح الرمز.':'اتصل بشبكة المحل ثم اضغط فحص الشبكة. لا تعتمد شبكة عامة.'}</p>
+          </div>}
           <div className="panel-body flush">
             {users.length === 0 ? <EmptyState icon="▤" title="لا يوجد مستخدمون" /> : (
               <div className="table-wrap">
@@ -201,7 +237,7 @@ export default function Access({ actor, embedded }) {
                         <td>
                           <button type="button" className="btn btn-secondary btn-sm" onClick={() => openEdit(user)}>تعديل</button>
                           {user.active&&user.roles.length===1&&user.roles[0].code==='seller'&&<>
-                            <button type="button" className="btn btn-secondary btn-sm" disabled={phoneBusy} onClick={()=>managePhone(user)}>{user.phone?'ربط هاتف بديل':'ربط هاتف البائع'}</button>
+                            <button type="button" className="btn btn-secondary btn-sm" disabled={phoneBusy||!overview.data.phoneOrigin} onClick={()=>managePhone(user)}>{user.phone?'ربط هاتف بديل':'ربط هاتف البائع'}</button>
                             {user.phone&&<button type="button" className="btn btn-ghost btn-sm" disabled={phoneBusy} onClick={()=>managePhone(user,'revoke')}>إلغاء الربط</button>}
                             <div className="cell-sub">{user.phone?'مرتبط · آخر نشاط '+fmtDateTime(new Date(user.phone.lastSeen).toISOString()):'لا يوجد هاتف مرتبط'}</div>
                           </>}
@@ -296,7 +332,7 @@ export default function Access({ actor, embedded }) {
           <strong>{pair.user.displayName} · <bdi>{pair.username}</bdi></strong>
           <p>اتصل بشبكة المحل، وامسح الرمز بكاميرا الهاتف وافتحه في Chrome.</p>
           <img src={pair.image} width="280" height="280" style={{maxWidth:'100%',height:'auto'}} alt="رمز ربط هاتف البائع"/>
-          <p>اضغط «ربط هذا الهاتف» ثم «تثبيت التطبيق».</p>
+          <p>سيتم الربط تلقائيًا. أدخل كلمة مرور البائع ثم اختر «تثبيت التطبيق».</p>
           <p className="muted">لمرة واحدة خلال ١٠ دقائق. عند نجاح الربط يتوقف الهاتف السابق.</p>
           <button type="button" className="btn btn-secondary" onClick={()=>managePhone(pair.user,'revoke')}>إلغاء الربط والرمز</button>
         </div>}

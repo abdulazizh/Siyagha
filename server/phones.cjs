@@ -728,7 +728,11 @@ module.exports=function phones(dir,origin,now=Date.now){
    return records.find(r=>r.hash===digest&&r.expires>now())
  }
  return {
-   origin,
+   get origin(){return origin},
+   setOrigin(next){
+     if(origin!==next)pending.clear()
+     origin=next
+   },
    status(id){
      const r=records.find(r=>r.id===id&&r.expires>now())
      return r?{linked:r.linked,lastSeen:r.lastSeen}:null

@@ -379,6 +379,19 @@ function Root() {
     return () => window.removeEventListener('siyagha:auth-required', handler)
   }, [refresh])
 
+  useEffect(() => {
+    if (!mobilePwa || loadError?.code !== 'OFFLINE') return
+    const retry = () => { if (!document.hidden) refresh() }
+    const timer = setTimeout(retry, 5000)
+    window.addEventListener('online', retry)
+    document.addEventListener('visibilitychange', retry)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('online', retry)
+      document.removeEventListener('visibilitychange', retry)
+    }
+  }, [mobilePwa, loadError, refresh])
+
   const onAuthed = useCallback(next => { setInitialRestore(false); setSession(next) }, [])
   const onLogout = useCallback(async () => {
     try { setSession(await ipc('auth', 'logout')) } catch { await refresh() }

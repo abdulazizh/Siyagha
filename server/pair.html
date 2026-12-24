@@ -6,23 +6,31 @@ body{background:#142e33;color:#fff9ed;font:17px/1.9 Tahoma,sans-serif;margin:12v
 strong,output{color:#dfbe82}button{background:#dfbe82;color:#142e33;font:inherit;font-weight:bold;border:0;border-radius:8px;width:100%;padding:10px;margin:16px 0}
 </style>
 <strong>◈ صياغة</strong><h1>ربط هاتف البائع</h1>
-<p>افتح هذه الصفحة في Chrome على هاتف البائع. تأكد من أمان الاتصال قبل المتابعة. الرمز صالح لهاتف واحد.</p>
-<button>ربط هذا الهاتف</button><output role="status"></output>
+<p>سيُربط هذا الهاتف تلقائيًا بحساب البائع، ثم تظهر شاشة تسجيل الدخول.</p>
+<output role="status"></output><button hidden>إعادة المحاولة</button>
 <script>
 const button=document.querySelector('button'),message=document.querySelector('output')
 const pin=new URLSearchParams(location.hash.slice(1)).get('pair')
-if(!/^[a-f0-9]{48}$/.test(pin||'')){
-  button.disabled=true
-  message.textContent='رمز الربط غير مكتمل. أعد مسح الرمز وافتح الرابط كاملًا.'
-}
-button.onclick=async()=>{
-  button.disabled=true
+let started=false
+async function link(){
+  if(started || document.visibilityState!=='visible')return
+  started=true
+  history.replaceState(null,'','/pair')
+  if(!/^[a-f0-9]{48}$/.test(pin||'')){
+    message.textContent='رمز الربط غير مكتمل. أعد مسح الرمز وافتح الرابط كاملًا.'
+    return
+  }
+  button.hidden=true
+  message.textContent='جارٍ ربط الهاتف…'
   try{
     const response=await fetch('/api/auth:session',{method:'POST',headers:{'Content-Type':'application/json','X-Pair':pin},body:'{}'})
     const result=await response.json()
-    if(result?.ok){location.replace('/?linked=1');return}
+    if(result?.ok){location.replace('/');return}
     message.textContent=result?.error?.message||'تعذر ربط الهاتف.'
   }catch{message.textContent='تحقق من اتصالك بشبكة المحل ثم حاول مجددًا.'}
-  button.disabled=false
+  button.hidden=false
+  button.onclick=()=>{started=false;link()}
 }
+document.addEventListener('visibilitychange',link)
+link()
 </script></html>
