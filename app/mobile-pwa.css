@@ -471,14 +471,18 @@
 }
 
 .m-nav {
+  position: relative;
+  z-index: 3;
   flex: none;
   background: var(--m-surface);
   border-top: 1px solid var(--m-line);
   display: grid;
-  grid-template-columns: 1fr 1.3fr 1fr;
-  align-items: end;
-  padding: 8px 12px max(10px, env(safe-area-inset-bottom));
-  gap: 8px;
+  grid-template-columns: minmax(0,1fr) 88px minmax(0,1fr);
+  box-shadow: 0 -3px 12px rgb(15 49 48 / 7%);
+  grid-template-rows: 60px;
+  align-items: center;
+  padding: 2px 8px max(2px, env(safe-area-inset-bottom));
+  gap: 4px;
 }
 
 .m-nav button {
@@ -486,13 +490,21 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 1px;
   min-height: 60px;
-  color: var(--m-muted);
-  font-size: 11px;
-  font-weight: 600;
+  color: var(--m-ink);
+  font-size: clamp(15px,4.5vw,17px);
+  line-height: 1.4;
+  white-space: nowrap;
+  font-weight: 700;
   border-radius: 12px;
   transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.m-nav button:not(.m-sell-tab) svg.m-ico {
+  width: 30px;
+  height: 30px;
+  stroke-width: 1.95;
 }
 
 .m-nav button:active {
@@ -500,45 +512,82 @@
   transform: scale(0.96);
 }
 
-.m-nav button.is-active {
-  color: var(--m-ink);
-  background: var(--m-gold-bg);
+.m-nav button.is-active:not(.m-sell-tab) {
+  color: #fff;
+  background: #164746;
 }
 
-/* Middle “sell” tab: larger pill, icon and label so the main action stands out. */
-.m-nav button:nth-child(2) {
-  min-height: 74px;
-  padding: 5px 4px 4px;
-  gap: 5px;
-  font-size: 12.5px;
+.m-nav button.is-active:not(.m-sell-tab) svg.m-ico {
+  color: #ffe2a8;
+  stroke-width: 2.25;
+}
+
+:root[data-theme='dark'] .m-nav button.is-active:not(.m-sell-tab) {
+  background: #28635d;
+  box-shadow: inset 0 0 0 1px #699b90;
+}
+
+.m-nav button.m-sell-tab {
+  position: absolute;
+  top: -34px;
+  left: 50%;
+  margin-left: -46px;
+  width: 92px;
+  gap: 2px;
+  line-height: 21px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--m-ink);
+  background: transparent;
 }
 
-.m-nav button:nth-child(2):active {
+.m-nav button:last-child { grid-column: 3; }
+.m-nav button.m-sell-tab:active {
   transform: none;
 }
 
 .m-nav .m-scanicon {
   background: var(--m-primary);
   color: #f4e3bd;
-  width: 72px;
-  height: 48px;
+  width: 70px;
+  height: 70px;
+  border: 4px solid var(--m-surface);
   display: grid;
   place-items: center;
-  border-radius: 16px;
+  border-radius: 50%;
   box-shadow: 0 6px 14px #16474633;
   transition: transform 0.12s ease;
 }
 
-.m-nav button:nth-child(2):active .m-scanicon {
+.m-nav .m-sell-tab:active .m-scanicon {
   transform: scale(0.95);
 }
 
-.m-nav .m-scanicon svg.m-ico {
-  width: 28px;
-  height: 28px;
+.m-nav .m-sell-tab.is-active .m-scanicon {
+  box-shadow: 0 0 0 2px #c6a46a, 0 6px 14px #16474633;
 }
+
+.m-nav .m-scanicon svg.m-ico {
+  width: 33px;
+  height: 33px;
+}
+
+.m-main:has(~ .m-nav) { padding-bottom: 46px; }
+.m-shell .m-checkout { padding-bottom: 39px; }
+.m-price-pad {
+  flex:none; display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-auto-rows:clamp(44px,7dvh,58px); gap:6px;
+  padding:10px 10px max(10px,env(safe-area-inset-bottom));
+  background:var(--m-bg); border-top:1px solid var(--m-line);
+}
+.m-price-pad button {
+  border-radius:11px; background:var(--m-surface); color:var(--m-ink);
+  box-shadow:0 2px 0 var(--m-line); font:600 23px var(--m-mono);
+}
+.m-price-pad .zeros { background:var(--m-gold-bg); font-size:20px; }
+.m-price-pad .edit { font:700 17px var(--m-font); color:var(--m-danger); }
+.m-price-pad .done { grid-row:span 2; font:700 19px var(--m-font); background:var(--m-primary); color:white; }
+.m-price-pad button:active { transform:translateY(2px); box-shadow:none; filter:brightness(.88); }
 
 .m-badge {
   background: var(--m-gold-bg);

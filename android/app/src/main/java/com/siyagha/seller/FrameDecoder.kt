@@ -8,6 +8,9 @@ import com.google.zxing.DecodeHintType
 import com.google.zxing.LuminanceSource
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.common.BitArray
+import com.google.zxing.oned.Code128Reader
+import com.google.zxing.ReaderException
 import java.util.EnumMap
 
 /**
@@ -24,6 +27,7 @@ class FrameDecoder {
     enum class Profile { QR, BARCODE }
 
     private val reader = MultiFormatReader()
+    private val labelReader = Code128Reader()
 
     private var yBuffer = ByteArray(0)
     private var rotatedBuffer = ByteArray(0)
@@ -98,6 +102,9 @@ class FrameDecoder {
                 // 1) Fast Code 128-only pass on the focused window.
                 if (hasRoi) {
                     decodeRect(data, w, h, roi, code128Hints)?.let { return it }
+                    if (frameIndex % 2 == 0) {
+                        angledLabel(data, w, roi)?.let { return it }
+                    }
                 }
                 // 2) Code 128 full-frame fallback (every other frame).
                 if (!hasRoi || frameIndex % 2 == 0) {
@@ -117,6 +124,42 @@ class FrameDecoder {
                 null
             }
         }
+    }
+
+    // A narrow label can tilt out of a horizontal scanline. Sample sloped
+    // strips directly from the Y plane and average three rows to reduce noise.
+    private fun angledLabel(data: ByteArray, stride: Int, box: Rect): ScanResult? {
+        val width = box.width()
+        val samples = IntArray(width)
+        val row = BitArray(width)
+        val slope = if (frameIndex % 4 == 0) 0.20 else 0.10
+        for (tilt in doubleArrayOf(0.0, slope, -slope)) {
+            for (center in intArrayOf(box.centerY(), box.centerY() - box.height()/6, box.centerY() + box.height()/6)) {
+                var low = 255
+                var high = 0
+                for (x in 0 until width) {
+                    val y = (center + (x - width/2) * tilt).toInt().coerceIn(box.top+1, box.bottom-2)
+                    val i = y * stride + box.left + x
+                    val value = ((data[i-stride].toInt() and 255) + (data[i].toInt() and 255) * 2 +
+                        (data[i+stride].toInt() and 255)) / 4
+                    samples[x] = value
+                    low = minOf(low, value)
+                    high = maxOf(high, value)
+                }
+                if (high - low < 24) continue
+                val threshold = (low + high) / 2
+                row.clear()
+                for (x in 0 until width) if (samples[x] < threshold) row.set(x)
+                for (direction in 0..1) {
+                    if (direction == 1) row.reverse()
+                    try {
+                        val result = labelReader.decodeRow(center, row, code128Hints)
+                        return ScanResult(result.text, result.barcodeFormat)
+                    } catch (_: ReaderException) { /* continue with the next strip */ }
+                }
+            }
+        }
+        return null
     }
 
     private fun decodeRect(

@@ -472,6 +472,14 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
   const priceRefs = useRef(new Map())
   const busy = phase === 'posting' || phase === 'verifying'
   const editLock = busy || phase === 'pending'
+  const androidPrice = Boolean(getNativeScanner())
+  const keypadLine = androidPrice && page === 'sale' && !sheet && !editLock && cart.find(line => line.uid === editingUid)
+
+  useEffect(() => {
+    if (!keypadLine) return
+    const frame = requestAnimationFrame(() => priceRefs.current.get(editingUid)?.scrollIntoView({block:'center'}))
+    return () => cancelAnimationFrame(frame)
+  }, [editingUid, Boolean(keypadLine)])
 
   useEffect(() => { pageRef.current = page }, [page])
   useEffect(() => { sheetRef.current = sheet }, [sheet])
@@ -686,6 +694,24 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
     setCart(prev => prev.map(line => (line.uid === uid ? { ...line, finalIqd: clean } : line)))
     setPostError('')
     resetKey()
+  }
+
+  function priceKey(key) {
+    const field = priceRefs.current.get(editingUid)
+    if (!field || !keypadLine || field !== document.activeElement) return
+    if (key === 'تم') { field.blur(); return }
+    const value = keypadLine.finalIqd
+    const start = field.selectionStart ?? value.length
+    const end = field.selectionEnd ?? start
+    const from = key === '⌫' && start === end ? Math.max(0, start - 1) : start
+    const digits = key === '⌫' ? '' : key
+    const next = key === 'مسح' ? '' : value.slice(0, from) + digits + value.slice(end)
+    if (next.length > 12) { showToast('الحد الأقصى للسعر ١٢ رقمًا'); return }
+    updatePrice(editingUid, next)
+    const caret = key === 'مسح' ? 0 : from + digits.length
+    requestAnimationFrame(() => {
+      if (field === document.activeElement && field.value === next) field.setSelectionRange(caret, caret)
+    })
   }
 
   function removeLine(uid) {
@@ -1077,7 +1103,7 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                             if (node) priceRefs.current.set(line.uid, node)
                             else priceRefs.current.delete(line.uid)
                           }}
-                          inputMode="numeric"
+                          inputMode={androidPrice ? 'none' : 'numeric'}
                           enterKeyHint="done"
                           autoComplete="off"
                           placeholder="0"
@@ -1168,7 +1194,17 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
           ) : null}
         </main>
 
-        {page === 'sale' ? (
+        {keypadLine ? (
+          <div className="m-price-pad" role="group" aria-label="لوحة إدخال السعر" dir="ltr">
+            {['1','2','3','⌫','4','5','6','مسح','7','8','9','تم','00','0','000'].map(key => (
+              <button key={key} type="button"
+                className={key==='تم'?'done':key==='مسح'||key==='⌫'?'edit':key.length>1?'zeros':''}
+                aria-label={key==='⌫'?'حذف رقم':key==='00'?'صفران':key==='000'?'ثلاثة أصفار':key}
+                onMouseDown={event=>event.preventDefault()}
+                onClick={()=>priceKey(key)}>{key}</button>
+            ))}
+          </div>
+        ) : page === 'sale' ? (
           <div className="m-checkout">
             {!online ? (
               <div className="m-alert is-error" style={{ marginTop: 0 }}>
@@ -1218,7 +1254,7 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
           </div>
         ) : null}
 
-        {page !== 'scan' ? (
+        {page !== 'scan' && !keypadLine ? (
           <nav className="m-nav" aria-label="التنقل">
             <button type="button" className={page === 'home' ? 'is-active' : ''} aria-current={page === 'home' ? 'page' : undefined} onClick={goHome}>
               <MIcon name="home" />
@@ -1226,7 +1262,7 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
             </button>
             <button
               type="button"
-              className={page === 'sale' ? 'is-active' : ''}
+              className={page === 'sale' ? 'm-sell-tab is-active' : 'm-sell-tab'}
               aria-current={page === 'sale' ? 'page' : undefined}
               onClick={() => {
                 if (cart.length) openTab('sale')
