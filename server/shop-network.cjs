@@ -48,7 +48,8 @@ async function certificate(security,host) {
     if(found)return found
   }
   const dir=fs.mkdtempSync(path.join(security,'phone-auto-'))
-  await run(process.execPath,[require.resolve('../tooling/phone-cert.cjs'),host,dir,'--auto'],{windowsHide:true,timeout:30000})
+  const env={...process.env}; if(process.versions && process.versions.electron) env.ELECTRON_RUN_AS_NODE='1'
+  await run(process.execPath,[require.resolve('../tooling/phone-cert.cjs'),host,dir,'--auto'],{windowsHide:true,timeout:30000,env})
   const result=credentials(dir,host)
   if(!result)throw Error('Invalid seller certificate')
   return result

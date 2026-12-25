@@ -1,8 +1,9 @@
 'use strict'
-const { app, BrowserWindow, ipcMain, protocol, session, safeStorage, dialog } = require('electron')
+const { app, BrowserWindow, ipcMain, protocol, session, safeStorage, dialog, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const os = require('node:os')
+const https = require('node:https')
 const { randomBytes, randomUUID } = require('node:crypto')
 const ExcelJS = require('exceljs')
 const { asset, policy } = require('../infrastructure/static.cjs')
@@ -21,6 +22,13 @@ const home = 'app://shop/'
 const windowIcon = app.isPackaged
   ? path.join(process.resourcesPath, 'icon.png')
   : path.join(__dirname, '..', 'build', 'icon.png')
+
+let phoneServer = null
+let phoneNetwork = null
+let phoneMonitor = null
+let phones = null
+const phoneSessions = new Map()
+const phoneChannels = new Set(['auth:session','auth:login','auth:logout','auth:lock','auth:unlock','auth:change-password','settings:public','barcode:resolve','sales:list','sales:get','sales:post','sales:status'])
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
 app.setName('Siyagha')
 const dataDirArg = process.argv.find(arg => arg.startsWith('--data-dir='))
@@ -297,6 +305,133 @@ function requirePasswordRule(password) {
   if (typeof password !== 'string' || !password) fail('INVALID_INPUT', 'أدخل كلمة المرور', { field: 'password' })
 }
 
+function isSeller(actor){
+  return actor?.roleCodes?.includes('seller')&&actor.roleCodes.length===1&&actor.permissions.every(p=>['inventory.view','sales.create','sales.viewOwn'].includes(p))
+}
+
+function issuePhone(device){
+  const id=randomBytes(32).toString('hex')
+  phoneSessions.set(id,{mobile:true,device,username:null,userId:null,locked:false,lastActivity:0,lockMinutes:10,unlockFailures:0,unlockBlockedUntil:0,tokens:new Map(),touched:Date.now()})
+  return id
+}
+function clearPhoneSession(state){
+  state.userId=null; state.username=null; state.locked=false; state.lastActivity=0; state.unlockFailures=0; state.unlockBlockedUntil=0
+}
+function expirePhone(id){
+  const state=phoneSessions.get(id)
+  if(state)for(const entry of state.tokens.values())if(entry.kind==='backup')fs.rmSync(entry.value,{force:true})
+  phoneSessions.delete(id)
+}
+function validPhone(id,device){
+  const state=phoneSessions.get(id)
+  return Boolean(state && state.mobile && state.device===device)
+}
+
+async function phoneInvoke(id,name,input={}){
+  const state=phoneSessions.get(id)
+  if(!state)return {ok:false,error:{code:'AUTH_REQUIRED',message:'انتهت الجلسة'}}
+  try{
+    state.touched=Date.now()
+    const def=Object.hasOwn(channels,name)?channels[name]:null
+    if(!def||!phoneChannels.has(name))fail('FORBIDDEN','الإجراء غير متاح')
+    if(!input||typeof input!=='object'||Array.isArray(input))fail('INVALID_INPUT','طلب غير صالح')
+    const device=state.mobile?phones.lookup(state.device):null
+    if(state.mobile){
+      if(!device||!isSeller(await host.app.auth.loadActor(device.id))){
+        clearPhoneSession(state);fail('FORBIDDEN','أُلغي ربط هذا الهاتف. اطلب رمزًا جديدًا من المالك.')
+      }
+      if(name==='auth:login'&&String(input.username||'').trim().toLowerCase()!==device.username)
+        fail('FORBIDDEN','استخدم حساب البائع المرتبط بهذا الهاتف')
+      phones.seen(state.device)
+    }
+    let actor=null
+    if(!def.public){
+      if(!state.userId) fail('AUTH_REQUIRED','سجّل الدخول للمتابعة')
+      if(state.locked) fail('AUTH_REQUIRED','الجلسة مقفلة. أدخل كلمة المرور للمتابعة.',{details:{locked:true}})
+      const now=Date.now()
+      if(state.lastActivity && now-state.lastActivity > state.lockMinutes*60000){
+        state.locked=true
+        fail('AUTH_REQUIRED','انتهت مدة الخمول. أدخل كلمة المرور للمتابعة.',{details:{locked:true}})
+      }
+      actor = await host.app.auth.loadActor(state.userId)
+      if(!actor){ clearPhoneSession(state); fail('AUTH_REQUIRED','الحساب غير متاح. سجّل الدخول من جديد.') }
+      state.lastActivity=now
+      state.username=actor.username
+    }
+    if(state.mobile&&actor&&(!isSeller(actor)||actor.id!==device.id)){clearPhoneSession(state);fail('AUTH_REQUIRED','حساب البائع مطلوب')}
+    // Run channel with phone session context for auth channels that mutate sessionState.
+    const prev=sessionState
+    sessionState=state
+    let data
+    try{ data=await def.run({input,actor}) } finally { sessionState=prev }
+    if(state.mobile&&data?.actor&&(!isSeller(data.actor)||data.actor.id!==device.id)){clearPhoneSession(state);fail('FORBIDDEN','استخدم حساب البائع')}
+    if(state.mobile&&name==='auth:session')data.pairedUsername=device.username
+    if(state.mobile&&name==='auth:session'&&data?.setupRequired)fail('FORBIDDEN','أكمل إعداد المحل من الحاسوب')
+    if((def.mutates||['auth:setup','auth:change-password'].includes(name))&&data!=null)dirty=true
+    if(data?.restored){phones.reset();for(const key of [...phoneSessions.keys()])expirePhone(key)}
+    if(name==='auth:logout'){
+      for(const entry of state.tokens.values())if(entry.kind==='backup')fs.rmSync(entry.value,{force:true})
+      state.tokens.clear()
+    }
+    return {ok:true,data}
+  }catch(error){
+    return {ok:false,error:publicError(error)}
+  }
+}
+
+async function startPhoneServer(options){
+  await stopPhoneServer()
+  const {host,cert,key}=options
+  const server=https.createServer({cert:fs.readFileSync(cert),key:fs.readFileSync(key),minVersion:'TLSv1.2'})
+  const origin='https://'+(options.domain||host)+':8443'
+  phones.setOrigin(origin)
+  const runtimeLike={invoke:phoneInvoke,issue:(mobile,device)=>issuePhone(device),valid:validPhone,phones}
+  const serve=require('../server/http.cjs').handler(runtimeLike,{origin,mobile:true})
+  server.on('request',(req,res)=>{ Promise.resolve(serve(req,res)).catch(()=>{ try{ if(!res.headersSent) res.statusCode=500; res.end() }catch{} }) })
+  await new Promise((resolve,reject)=>{ server.once('error',reject); server.listen(8443,host,()=>{server.off('error',reject);resolve()}) })
+  phoneServer={server,origin,host,certDir:path.dirname(cert),ca:options.ca}
+  return phoneServer
+}
+
+async function stopPhoneServer(){
+  if(phoneMonitor){ clearInterval(phoneMonitor); phoneMonitor=null }
+  if(phoneNetwork){ try{ await phoneNetwork.idle() }catch{} }
+  if(phoneServer){
+    const s=phoneServer.server
+    phoneServer=null
+    phones?.setOrigin(undefined)
+    await new Promise(resolve=>{ try{s.close(()=>resolve())}catch{resolve()} })
+  }
+  for(const key of [...phoneSessions.keys()]) expirePhone(key)
+}
+
+async function ensurePhoneManager(){
+  if(phones) return phones
+  const dir=path.join(app.getPath('userData'),'security')
+  fs.mkdirSync(dir,{recursive:true})
+  phones=require('../server/phones.cjs')(dir,undefined)
+  return phones
+}
+
+async function refreshPhone(action,id){
+  await ensurePhoneManager()
+  if(!phoneNetwork){
+    const root=app.getPath('userData')
+    const {controller}=require('../server/shop-network.cjs')
+    phoneNetwork=controller(root, async (opts)=>{
+      if(!opts){ await stopPhoneServer(); return }
+      await startPhoneServer(opts)
+    })
+  }
+  const status=await phoneNetwork.refresh(action,id)
+  if(status.enabled && status.host && !phoneMonitor){
+    phoneMonitor=setInterval(()=>{ if(phoneNetwork?.status().enabled) phoneNetwork.refresh().catch(()=>{}) },20000)
+    phoneMonitor.unref?.()
+  }
+  if(!status.enabled && phoneMonitor){ clearInterval(phoneMonitor); phoneMonitor=null }
+  return phoneNetwork.status()
+}
+
 // ---------------------------------------------------------------------------
 // Channels. Every channel is explicit; there is no generic invoke bridge.
 // ---------------------------------------------------------------------------
@@ -444,7 +579,37 @@ channel('operations:list', {}, async ({ input, actor }) => host.app.operations.l
 channel('operations:get', {}, async ({ input, actor }) => host.app.operations.get(actor, input || {}))
 channel('operations:reverse', { mutates: true }, async ({ input, actor }) => host.app.operations.reverse(actor, input || {}))
 
-channel('access:overview', {}, async ({ actor }) => host.app.access.overview(actor))
+channel('access:overview', {}, async ({ actor }) => {
+  const data = await host.app.access.overview(actor)
+  await ensurePhoneManager()
+  for (const user of data.users) user.phone = phones.status(user.id)
+  const network = (actor.roleCodes.includes('owner') && actor.permissions.includes('access.manage'))
+    ? (phoneNetwork ? phoneNetwork.status() : { enabled: false, host: null, choices: [], error: null })
+    : undefined
+  return { ...data, phoneOrigin: phones.origin, phoneNetwork: network }
+})
+channel('access:phone', {}, async ({ actor, input }) => {
+  if (!actor.roleCodes.includes('owner') || !actor.permissions.includes('access.manage')) fail('FORBIDDEN', 'الربط للمالك فقط')
+  await ensurePhoneManager()
+  if (['trust','disable','refresh'].includes(input.action)) {
+    return await refreshPhone(input.action, input.networkId)
+  }
+  if (input.action === 'certificate') {
+    if (!phoneNetwork) fail('INVALID_INPUT', 'خدمة الهاتف متوقفة')
+    const base64 = phoneNetwork.publicCA()
+    if (!base64) fail('INVALID_INPUT', 'خدمة الهاتف متوقفة')
+    const caPath = path.join(app.getPath('userData'), 'security', 'Siyagha-CA.crt')
+    try { fs.copyFileSync(path.join(phoneServer?.certDir || '', 'Siyagha-CA.crt'), caPath) } catch {}
+    return { download: base64, filePath: caPath }
+  }
+  const id = String(input.userId || '')
+  if (input.action === 'revoke') { phones.revoke(id); return true }
+  const user = await host.app.auth.loadActor(id)
+  if (!isSeller(user)) fail('FORBIDDEN', 'اختر حساب بائع فعّالًا بصلاحيات البيع فقط')
+  if (input.action === 'status') return phones.status(id)
+  if (input.action !== 'invite') fail('INVALID_INPUT', 'إجراء غير معروف')
+  return phones.invite(id, user.username)
+})
 channel('access:create-user', { mutates: true }, async ({ input, actor }) => host.app.access.createUser(actor, input || {}))
 channel('access:update-user', { mutates: true }, async ({ input, actor }) => host.app.access.updateUser(actor, input || {}))
 channel('access:save-role', { mutates: true }, async ({ input, actor }) => host.app.access.saveRole(actor, input || {}))

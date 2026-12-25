@@ -84,6 +84,8 @@ build({
      'database/**/*',
      'services/**/*',
      'infrastructure/**/*',
+     'server/**/*',
+     'tooling/phone-cert.cjs',
      'out/**/*',
      'package.json'
    ],

@@ -142,6 +142,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_SiyaghaSeller)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         applySystemBars(dark = false)

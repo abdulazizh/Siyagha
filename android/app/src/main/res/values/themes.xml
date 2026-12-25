@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.SiyaghaSeller" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:statusBarColor">@color/sg_primary_dark</item>
@@ -7,5 +7,11 @@
         <item name="colorPrimary">@color/sg_primary</item>
         <item name="colorPrimaryDark">@color/sg_primary_dark</item>
         <item name="colorAccent">@color/sg_gold</item>
+    </style>
+
+    <style name="Theme.SiyaghaSeller.Splash" parent="Theme.SiyaghaSeller">
+        <item name="android:windowBackground">@drawable/splash_screen</item>
+        <item name="android:statusBarColor">@color/sg_splash_bg</item>
+        <item name="android:navigationBarColor">@color/sg_splash_bg</item>
     </style>
 </resources>
