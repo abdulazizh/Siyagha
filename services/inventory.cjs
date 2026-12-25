@@ -95,7 +95,7 @@ module.exports = function createInventory(ctx) {
         for (const row of sumRows) {
           const bucket = { count: Number(row.count), netMg: Number(row.net_mg), grossMg: Number(row.gross_mg), otherMg: Number(row.other_mg) }
           totals.byKarat[row.karat] = bucket
-          totals.count += bucket.count; totals.netMg += bucket.netMg; totals.grossMg += bucket.grossMg; totals.otherMg += bucket.other_mg
+          totals.count += bucket.count; totals.netMg += bucket.netMg; totals.grossMg += bucket.grossMg; totals.otherMg += bucket.otherMg
         }
       }
       return {

@@ -44,7 +44,7 @@ function linuxCrypt(key,data){
  }
  return out
 }
-function powershell(script,input='){
+function powershell(script,input=''){ 
   const command="$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; "+script
   const result=spawnSync(winShell,['-NoProfile','-NonInteractive','-STA','-Command',command],
     {input,encoding:'utf8',windowsHide:true,timeout:120000})
@@ -804,7 +804,7 @@ function invoke(id,name,input={}){
     const actor=def.public?null:await requireActor()
     if(state.mobile&&actor&&(!isSeller(actor)||actor.id!==device.id)){clearSession();fail('AUTH_REQUIRED','حساب البائع مطلوب')}
     const data=await def.run({input,actor})
-    if(state.mobile&&data?.actor&&(!isSeller(data.actor)||data.actor.id!==device.id)){clearSession();fail('AUTH_REQUIRED','استخدم حساب البائع')}
+    if(state.mobile&&data?.actor&&(!isSeller(data.actor)||data.actor.id!==device.id)){clearSession();fail('FORBIDDEN','استخدم حساب البائع')}
     if(state.mobile&&name==='auth:session')data.pairedUsername=device.username
     if(state.mobile&&name==='auth:session'&&data?.setupRequired)fail('FORBIDDEN','أكمل إعداد المحل من الحاسوب')
     if((def.mutates||['auth:setup','auth:change-password','backup:set-external-dir','backup:clear-external-dir'].includes(name))&&data!=null)dirty=true
