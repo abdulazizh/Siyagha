@@ -1,4 +1,4 @@
-$adb="C:\Android\Sdk\platform-tools\adb.exe"; $apk="D:\2026\نظام الصياغ\Siyagha\android\app\build\outputs\apk\debug\app-debug.apk"; & $adb install -r "$apk" 2>&1 | Select-Object -Last 1; & $adb shell "dumpsys package com.siyagha.seller | grep -E 'versionName|lastUpdateTime'"; & $adb logcat -c; & $adb shell "input keyevent 224; input keyevent 82; wm dismiss-keyguard"; & $adb shell "am start -n com.siyagha.seller/.MainActivity" | Out-Null; Start-Sleep -Seconds 4; & $adb shell "input keyevent 224"; & $adb shell "screencap -p /sdcard/s0.png"; & $adb pull /sdcard/s0.png "D:\2026\نظام الصياغ\.tmp\verify-s0.png" | Out-Null; Write-Output OK# صياغة | بيئة تطوير الويب المحلية
+# صياغة | بيئة تطوير الويب المحلية
 
 عند تنزيل المشروع لأول مرة راجع [إعداد خدمة التراخيص والتشغيل](SETUP.md).
 
@@ -16,7 +16,7 @@ $adb="C:\Android\Sdk\platform-tools\adb.exe"; $apk="D:\2026\نظام الصيا�
 ## بناء مثبّت سطح المكتب (exe)
 
 1. متطلبات لمرة واحدة: `npm ci --legacy-peer-deps` ثم `npm ci --prefix tooling --legacy-peer-deps`.
-2. `npm run dist` داخل مجلد Siyagha: يبني واجهة Next إلى `out/`، يولّد الأيقونة من `out/icon-512.png` إلى `build/icon.ico` و`build/icon.png` (via `tooling/icon.cjs`)، ثم يغلّف التطبيق بـ Electron 37.2.0 (من `tooling/runtime37`) بـ electron-builder.
+2. `npm run dist` داخل مجلد Siyagha: يبني واجهة Next إلى `out/`، يولّد الأيقونة من `out/icon-512.png` إلى `build/icon.ico` و`build/icon.png` (via `tooling/icon.cjs`)، ثم يغلّف التطبيق بـ Electron 45.8.2 (المثبّت عبر `npm --prefix tooling run setup-build`) بـ electron-builder.
 3. الناتج: `release/Siyagha-Desktop-Setup-x64.exe` (مثبّت NSIS x64 ينشئ اختصار سطح المكتب وقائمة ابدأ) ونسخة غير مثبتة في `release/win-unpacked/`.
 4. فحص الحزمة بعد البناء: `release\win-unpacked\Siyagha.exe --p0-test` يكتب النتيجة في `evidence/packaged/smoke.json`.
 
@@ -32,7 +32,7 @@ $adb="C:\Android\Sdk\platform-tools\adb.exe"; $apk="D:\2026\نظام الصيا�
 ## الإصدار
 
 - عند كل دمج في `main` يبني [سير العمل](.github/workflows/release.yml) على GitHub Actions (ويندوز x64) المثبّت `Siyagha-Desktop-Setup-x64.exe`، يفحص النسخة المحزّبة ذاتياً بوضع `--p0-test` ثم ينشر إصداراً بوسم مشتق من `version` في `package.json` (v0.0.1 حالياً) مع المثبّت وحزمة أندرويد تجريبية. يتخطى النشر إذا وُجد إصدار بنفس الوسم، ولتغيير الوسم شغّل السير يدوياً من تبويب Actions مع تحديده.
-- لبناء المثبّت محلياً على ويندوز بعد `npm ci` و`npm run build`: نفّذ `npm --prefix tooling run setup-build` مرة واحدة لتثبيت أدوات التغليف، ثم `node tooling/build.cjs` (الناتج في `release/`). يستخدم البناء `tooling/runtime37` إن وجد، وإلا نسخة Electron المثبّتة عبر `setup-build`.
+- لبناء المثبّت محلياً على ويندوز بعد `npm ci` و`npm run build`: نفّذ `npm --prefix tooling run setup-build` مرة واحدة لتثبيت أدوات التغليف، ثم `node tooling/build.cjs` (الناتج في `release/`). يستخدم البناء نسخة Electron المثبّتة عبر `setup-build` (45.8.2)، ولا يلجأ إلى `tooling/runtime37` القديم إلا إذا لم تكن نسخة Electron مثبّتة.
 
 ## قاعدة الكسر (تحديث 16 كانون الأول 2026)
 

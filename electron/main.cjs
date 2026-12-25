@@ -47,10 +47,41 @@ function sessionDir(file) {
   return path.join(dir, file)
 }
 
+// Electron 44+ exposes the async safeStorage API; older runtimes (for example
+// Electron 37 builds) only have the synchronous methods. Support both so a
+// packaged build never crashes on startup because of a runtime mismatch.
+function hasAsyncSafeStorage() {
+  return typeof safeStorage.isAsyncEncryptionAvailable === 'function'
+    && typeof safeStorage.encryptStringAsync === 'function'
+    && typeof safeStorage.decryptStringAsync === 'function'
+}
+
+function hasSyncSafeStorage() {
+  return typeof safeStorage.isEncryptionAvailable === 'function'
+    && typeof safeStorage.encryptString === 'function'
+    && typeof safeStorage.decryptString === 'function'
+}
+
+async function canEncryptAsync() {
+  if (!hasAsyncSafeStorage()) return false
+  try { return Boolean(await safeStorage.isAsyncEncryptionAvailable()) } catch { return false }
+}
+
+function canEncryptSync() {
+  if (!hasSyncSafeStorage()) return false
+  try { return Boolean(safeStorage.isEncryptionAvailable()) } catch { return false }
+}
+
 async function protectSecret(text, file) {
   const target = sessionDir(file)
-  if (await safeStorage.isAsyncEncryptionAvailable()) {
-    fs.writeFileSync(target, await safeStorage.encryptStringAsync(text), { mode: 0o600 })
+  let encrypted = null
+  if (await canEncryptAsync()) {
+    encrypted = await safeStorage.encryptStringAsync(text)
+  } else if (canEncryptSync()) {
+    encrypted = safeStorage.encryptString(text)
+  }
+  if (encrypted) {
+    fs.writeFileSync(target, encrypted, { mode: 0o600 })
   } else {
     // Fallback only if the OS keystore is missing; data is still inside the user profile.
     fs.writeFileSync(target, Buffer.from(text, 'utf8'), { mode: 0o600 })
@@ -61,13 +92,27 @@ async function unprotectSecret(file) {
   const target = sessionDir(file)
   if (!fs.existsSync(target)) return null
   const data = fs.readFileSync(target)
-  try {
-    if (await safeStorage.isAsyncEncryptionAvailable()) {
+  if (!data.length) return null
+  if (await canEncryptAsync()) {
+    try {
       const decrypted = await safeStorage.decryptStringAsync(data)
-      return decrypted.result
-    }
-  } catch { /* fall through */ }
-  return data.toString('utf8')
+      const text = typeof decrypted === 'string' ? decrypted : decrypted && decrypted.result
+      if (typeof text === 'string') {
+        if (decrypted && decrypted.shouldReEncrypt) {
+          try { await protectSecret(text, file) } catch { /* keep the decrypted value */ }
+        }
+        return text
+      }
+    } catch { /* fall through to the synchronous API or plaintext */ }
+  }
+  if (canEncryptSync()) {
+    try { return safeStorage.decryptString(data) } catch { /* fall through */ }
+  }
+  // Accept the plaintext fallback only if it is valid UTF-8 text; never return
+  // undecryptable ciphertext bytes as if they were a secret.
+  const text = data.toString('utf8')
+  if (Buffer.from(text, 'utf8').equals(data) && !/[\u0000-\u0008\u000E-\u001F\uFFFD]/.test(text)) return text
+  return null
 }
 
 async function loadOrCreateDbKey() {
