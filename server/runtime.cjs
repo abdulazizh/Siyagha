@@ -16,7 +16,7 @@ const { exportRows, csvText, xlsxBuffer, pdfHtml } = require('../infrastructure/
 
 const { spawnSync } = require('node:child_process')
 const { AsyncLocalStorage } = require('node:async_hooks')
-const winShell=path.join(process.env.SystemRoot || 'C:\\Windows','System32\\WindowsPowerShell\\v1.0\\powershell.exe')
+const winShell=path.join(process.env.SystemRoot || 'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe')
 const isWindows=process.platform==='win32'
 // Linux dev/test boxes have no DPAPI. So the whole stack (service, e2e tests,
 // the sandbox preview) still runs off Windows, secrets fall back to a
