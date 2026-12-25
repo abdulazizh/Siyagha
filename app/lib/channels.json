@@ -30,11 +30,15 @@
     "audit": "reports:audit",
     "dailyClose": "reports:daily-close",
     "closings": "reports:closings",
-    "export": "reports:export"
+    "export": "reports:export",
+    "template": "reports:template",
+    "saveTemplate": "reports:save-template",
+    "templatePreview": "reports:template-preview"
   },
   "inventory": {
     "list": "inventory:list",
     "get": "inventory:get",
+    "printCard": "inventory:print-card",
     "voidItem": "inventory:void",
     "adjust": "inventory:adjust"
   },
@@ -138,7 +142,8 @@
     "setDefault": "invoices:set-default",
     "deleteTemplate": "invoices:delete-template",
     "render": "invoices:render",
-    "preview": "invoices:preview"
+    "preview": "invoices:preview",
+    "sample": "invoices:sample"
   },
   "backup": {
     "history": "backup:history",
