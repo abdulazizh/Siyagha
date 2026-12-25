@@ -1,7 +1,7 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ipc, fmtWeight, fmtIqd, perm } from '../lib/api'
-import { PageHeader, LoadingState, ErrorState, EmptyState, Field, Tabs, useAsync, useToast, Metric } from '../lib/ui'
+import { PageHeader, LoadingState, ErrorState, EmptyState, Field, Tabs, Modal, InlineError, useAsync, useToast, Metric } from '../lib/ui'
 import Icon from '../lib/icons'
 import Operations from './Operations'
 
@@ -46,6 +46,30 @@ const DEFAULT_FILTERS = { from: '', to: '', status: 'AVAILABLE', karat: '', cate
 // The gold side of every supplier account is always 24k
 // (services/reports.cjs → "الدين عيار 24 (غ)").
 const SUPPLIER_GOLD_KARAT = 24
+
+// ---- تصميم التقرير المطبوع (مواصفة لكل نوع تقرير) ----
+const DESIGN_PAPERS = [
+  { id: 'a4', label: 'A4 — صفحة كاملة' },
+  { id: 'a5', label: 'A5 — نصف صفحة' },
+]
+const DESIGN_SCALES = [
+  { id: '0.85', label: 'صغير' }, { id: '1', label: 'عادي' }, { id: '1.15', label: 'كبير' }, { id: '1.2', label: 'أكبر' },
+]
+const DESIGN_SECTIONS = [
+  { key: 'showLogo', label: 'شعار المحل في الترويسة' },
+  { key: 'showShopName', label: 'اسم المحل في الترويسة' },
+  { key: 'showCards', label: 'بطاقات الأرقام المهمة' },
+  { key: 'showSummary', label: 'سطر الملخص تحت البطاقات' },
+  { key: 'showTotalsRow', label: 'صف الإجماليات أسفل الجدول' },
+  { key: 'showStamp', label: 'ختم وقت التوليد' },
+  { key: 'showFooter', label: 'التذييل أسفل الصفحة' },
+]
+const DEFAULT_DESIGN = {
+  title: '', paper: 'a4', orientation: 'portrait', accent: '#1f4e46', fontScale: 1,
+  showLogo: true, showShopName: true, showCards: true, showSummary: true,
+  showTotalsRow: true, showStamp: true, showFooter: true, footerText: '',
+}
+const DESIGN_PAPER_PX = { a4: [794, 1123], a5: [559, 794] }
 
 function resolveTab(raw) {
   const id = TAB_ALIASES[raw] || raw
@@ -130,11 +154,13 @@ function SupplierBalances({ data }) {
 export default function Reports({ actor, params }) {
   const toast = useToast()
   const canExport = perm(actor, 'reports.export')
+  const canDesign = perm(actor, 'identity.manage')
   const requestedTab = resolveTab(params?.tab)
   const [tab, setTab] = useState(requestedTab)
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
   const [applied, setApplied] = useState(DEFAULT_FILTERS)
   const [exporting, setExporting] = useState(null)
+  const [designing, setDesigning] = useState(false)
   const [report, setReport] = useState({ loading: false, data: null, error: null })
   const catalog = useAsync(() => ipc('settings', 'catalog'), [])
   const metalState = useAsync(() => ipc('scrap', 'state'), [])
@@ -191,8 +217,22 @@ export default function Reports({ actor, params }) {
     }
   }
 
-  function doPrint() {
-    if (typeof window !== 'undefined') window.print()
+  // زر الطباعة الحقيقي: يفتح صفحة التقرير المطبوع بتصميمه المحفوظ في حوار
+  // الطباعة بدل طباعة الشاشة. تبويب سجل الحركات يطبع الشاشة كما كان.
+  async function doPrint() {
+    if (tab === 'ledger' || !canExport) {
+      if (typeof window !== 'undefined') window.print()
+      return
+    }
+    setExporting('pdf')
+    try {
+      const res = await ipc('reports', 'export', { ...reportInput(), format: 'pdf' })
+      if (res.printHtml) toast.info('اختر الطابعة أو «حفظ كملف PDF» من نافذة الطباعة')
+    } catch (error) {
+      toast.error(error.message)
+    } finally {
+      setExporting(null)
+    }
   }
 
   const data = report.data
@@ -200,6 +240,7 @@ export default function Reports({ actor, params }) {
   const categories = catalog.data?.categories || []
   const showPeriodFilters = tab === 'sales' || tab === 'metal'
   const exportDisabled = Boolean(exporting) || report.loading || (tab !== 'ledger' && !data)
+  const designFilters = useMemo(() => reportInput(), [tab, applied]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div>
@@ -208,6 +249,11 @@ export default function Reports({ actor, params }) {
         subtitle="تقارير المالك من قاعدة البيانات مباشرة: المخزون والمبيعات وأرصدة الموردين وحركة الذهب والكسر والخالص. كل الأرقام بالغرام والدينار العراقي دون رسوم بيانية."
         actions={(
           <>
+            {canDesign && tab !== 'ledger' ? (
+              <button type="button" className="btn btn-secondary" onClick={() => setDesigning(true)}>
+                <Icon name="edit" className="icon-sm" /> تصميم التقرير
+              </button>
+            ) : null}
             {canExport ? EXPORTS.map(item => (
               <button key={item.format} type="button" className={`btn ${item.tone}`}
                 onClick={() => doExport(item.format)} disabled={exportDisabled}>
@@ -368,6 +414,153 @@ export default function Reports({ actor, params }) {
             ) : <EmptyState icon="▤" title="اختر الفلاتر ثم اضغط عرض" hint="سيظهر التقرير هنا." />}
         </>
       )}
+
+      {designing ? (
+        <ReportDesignModal
+          reportKey={REPORT_IDS[tab]}
+          filters={designFilters}
+          onClose={() => setDesigning(false)}
+          onSaved={() => { setDesigning(false); loadReport() }}
+        />
+      ) : null}
     </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// تصميم التقرير المطبوع: مواصفة مستقلة لكل نوع تقرير (الورق والاتجاه واللون
+// والأقسام والعنوان) مع معاينة حية بعينات حقيقية. تُحفظ المواصفة وتُستخدم
+// تلقائياً عند الطباعة والتصدير PDF.
+// ---------------------------------------------------------------------------
+function ReportDesignModal({ reportKey, filters, onClose, onSaved }) {
+  const toast = useToast()
+  const saved = useAsync(() => ipc('reports', 'template', { key: reportKey }), [reportKey])
+  const [form, setForm] = useState(null)
+  const [previewHtml, setPreviewHtml] = useState(null)
+  const [previewBusy, setPreviewBusy] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(null)
+  const [scale, setScale] = useState(1)
+  const boxRef = useRef(null)
+
+  // Load the saved spec (or the defaults) into the form once.
+  useEffect(() => {
+    if (saved.data && form === null) {
+      setForm({ ...DEFAULT_DESIGN, ...(saved.data.spec || {}) })
+    }
+  }, [saved.data, form])
+
+  // Live preview with a short debounce so typing stays smooth.
+  useEffect(() => {
+    if (!form) return
+    const timer = setTimeout(async () => {
+      setPreviewBusy(true)
+      try {
+        const res = await ipc('reports', 'templatePreview', { key: reportKey, spec: form, filters })
+        setPreviewHtml(res.html)
+        setError(null)
+      } catch (e) { setError(e) } finally { setPreviewBusy(false) }
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [form, reportKey, filters])
+
+  // Fit the paper into the preview box.
+  useEffect(() => {
+    const size = DESIGN_PAPER_PX[form?.paper || 'a4'] || DESIGN_PAPER_PX.a4
+    const w = form?.orientation === 'landscape' ? size[1] : size[0]
+    const boxWidth = boxRef.current?.clientWidth || 520
+    setScale(Math.min(1.3, Math.max(0.25, (boxWidth - 12) / w)))
+  }, [form?.paper, form?.orientation, previewHtml])
+
+  function patch(next) { setForm(prev => ({ ...prev, ...next })) }
+
+  async function save() {
+    setSaving(true)
+    setError(null)
+    try {
+      await ipc('reports', 'saveTemplate', { key: reportKey, spec: form })
+      toast.success('حُفظ تصميم التقرير — ستُطبع التقارير والتصدير PDF بهذا الشكل')
+      onSaved?.()
+    } catch (e) { setError(e) } finally { setSaving(false) }
+  }
+
+  async function resetDesign() {
+    setSaving(true)
+    setError(null)
+    try {
+      await ipc('reports', 'saveTemplate', { key: reportKey, remove: true })
+      setForm({ ...DEFAULT_DESIGN })
+      toast.success('عاد التقرير إلى تصميمه الافتراضي')
+    } catch (e) { setError(e) } finally { setSaving(false) }
+  }
+
+  const size = DESIGN_PAPER_PX[form?.paper || 'a4'] || DESIGN_PAPER_PX.a4
+  const landscape = form?.orientation === 'landscape'
+  const paperW = landscape ? size[1] : size[0]
+  const paperH = landscape ? size[0] : size[1]
+
+  return (
+    <Modal open title="تصميم التقرير المطبوع" subtitle="تُطبق هذه المواصفة على هذا النوع من التقارير فقط: زر الطباعة وتصدير PDF" onClose={onClose} size="lg"
+      footer={(
+        <>
+          <button type="button" className="btn btn-ghost" onClick={resetDesign} disabled={saving}>العودة للتصميم الافتراضي</button>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>إلغاء</button>
+          <button type="button" className="btn btn-primary" onClick={save} disabled={saving || !form}>{saving ? 'جارٍ الحفظ…' : 'حفظ التصميم'}</button>
+        </>
+      )}>
+      {saved.loading && !saved.data ? <LoadingState /> : saved.error ? <ErrorState error={saved.error} onRetry={saved.reload} /> : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 340px) 1fr', gap: 14, alignItems: 'start' }}>
+          <div className="stack-sm">
+            <InlineError error={error} />
+            {form ? (<>
+              <Field label="عنوان مخصص (اختياري)" hint="اتركه فارغاً لاستخدام عنوان التقرير الأصلي">
+                <input className="input" value={form.title} onChange={e => patch({ title: e.target.value })} maxLength={60} />
+              </Field>
+              <div className="form-grid">
+                <Field label="الورق">
+                  <select className="select" value={form.paper} onChange={e => patch({ paper: e.target.value })}>
+                    {DESIGN_PAPERS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+                  </select>
+                </Field>
+                <Field label="الاتجاه">
+                  <select className="select" value={form.orientation} onChange={e => patch({ orientation: e.target.value })}>
+                    <option value="portrait">طولي</option>
+                    <option value="landscape">عرضي</option>
+                  </select>
+                </Field>
+                <Field label="حجم الخط">
+                  <select className="select" value={String(form.fontScale)} onChange={e => patch({ fontScale: Number(e.target.value) })}>
+                    {DESIGN_SCALES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+                  </select>
+                </Field>
+                <Field label="اللون المميز">
+                  <input className="input" type="color" value={form.accent} onChange={e => patch({ accent: e.target.value })} style={{ height: 38, padding: 4 }} />
+                </Field>
+              </div>
+              <fieldset className="stack-sm" style={{ border: 0, padding: 0, margin: 0 }}>
+                <legend className="muted small">أقسام الصفحة المطبوعة</legend>
+                {DESIGN_SECTIONS.map(section => (
+                  <label key={section.key} className="checkbox">
+                    <input type="checkbox" checked={Boolean(form[section.key])} onChange={e => patch({ [section.key]: e.target.checked })} />
+                    {section.label}
+                  </label>
+                ))}
+              </fieldset>
+              <Field label="نص التذييل" hint="سطر ثابت أسفل الصفحة — فارغ يعيد التلقائي">
+                <input className="input" value={form.footerText} onChange={e => patch({ footerText: e.target.value })} maxLength={120} />
+              </Field>
+            </>) : <LoadingState />}
+          </div>
+          <div ref={boxRef} className="panel pad" style={{ background: 'var(--bg-inset, #eef1ef)', overflow: 'auto', maxHeight: '72vh', padding: 10, borderRadius: 8 }}>
+            {previewHtml ? (
+              <div style={{ width: paperW * scale, height: paperH * scale, margin: '0 auto', boxShadow: '0 2px 10px rgba(0,0,0,.18)', background: '#fff' }}>
+                <iframe srcDoc={previewHtml} sandbox="allow-same-origin" title="معاينة التقرير المطبوع"
+                  style={{ width: paperW, height: paperH, border: 0, transform: `scale(${scale})`, transformOrigin: 'top right', background: '#fff' }} />
+              </div>
+            ) : <LoadingState label={previewBusy ? 'جارٍ تحديث المعاينة…' : 'جارٍ تجهيز المعاينة…'} />}
+          </div>
+        </div>
+      )}
+    </Modal>
   )
 }

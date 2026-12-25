@@ -2,27 +2,57 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const os = require('node:os')
-const { randomBytes, randomUUID } = require('node:crypto')
+const { randomBytes, randomUUID, createHash } = require('node:crypto')
 const ExcelJS = require('exceljs')
 const { openDatabase, generateDbKey } = require('../database/connection.cjs')
 const { createApp } = require('../services/app.cjs')
-const { setSetting, getSetting, can } = require('../services/helpers.cjs')
+const { setSetting, getSetting, can, audit } = require('../services/helpers.cjs')
 const { AppError, fail, publicError } = require('../core/errors.cjs')
 const { inspectBackupFile } = require('../infrastructure/backup.cjs')
 const { labelsHtml, reportHtml, escapeHtml } = require('../infrastructure/print.cjs')
+const { REPORT_DESIGNS, normalizeReportSpec, reportDesignLabel } = require('../core/reportTemplate.cjs')
+const reportDesignKeys = REPORT_DESIGNS.map(d => d.key)
 const { exportRows, csvText, xlsxBuffer, pdfHtml } = require('../infrastructure/export.cjs')
 
 const { spawnSync } = require('node:child_process')
 const { AsyncLocalStorage } = require('node:async_hooks')
 const winShell=path.join(process.env.SystemRoot || 'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe')
-function powershell(script,input=''){
+const isWindows=process.platform==='win32'
+// Linux dev/test boxes have no DPAPI. So the whole stack (service, e2e tests,
+// the sandbox preview) still runs off Windows, secrets fall back to a
+// per-installation random key file (0600) that XOR-masks the payload; the
+// Windows release path is unchanged.
+function linuxKeystoreKey(dir){
+ fs.mkdirSync(dir,{recursive:true})
+ const file=path.join(dir,'keystore-linux.key')
+ try{
+  const key=Buffer.from(fs.readFileSync(file,'utf8').trim(),'base64')
+  if(key.length>=32) return key
+ }catch{}
+ const key=randomBytes(32)
+ fs.writeFileSync(file,key.toString('base64'),{mode:0o600})
+ try{fs.chmodSync(file,0o600)}catch{}
+ return key
+}
+function linuxCrypt(key,data){
+ const out=Buffer.alloc(data.length)
+ for(let offset=0;offset<data.length;offset+=32){
+  const block=Buffer.concat([key,Buffer.alloc(4)])
+  block.writeUInt32BE(offset/32,28)
+  const stream=createHash('sha256').update(block).digest()
+  for(let i=0;i<32&&offset+i<data.length;i++) out[offset+i]=data[offset+i]^stream[i]
+ }
+ return out
+}
+function powershell(script,input=''){ 
   const command="$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; "+script
   const result=spawnSync(winShell,['-NoProfile','-NonInteractive','-STA','-Command',command],
     {input,encoding:'utf8',windowsHide:true,timeout:120000})
   if(result.status!==0) throw new Error('Windows service unavailable')
   return result.stdout.trim().replace(/^\uFEFF/,'')
 }
-function dpapi(bytes,operation){
+function dpapi(bytes,operation,dir){
+  if(!isWindows) return linuxCrypt(linuxKeystoreKey(dir||path.join(os.tmpdir(),'siyagha-keystore')),bytes)
   const input=bytes.toString('base64')
   return Buffer.from(powershell(
     'Add-Type -AssemblyName System.Security; $data=[Convert]::FromBase64String([Console]::In.ReadToEnd()); '+
@@ -38,13 +68,13 @@ const security=path.join(rootDir,'security')
 fs.mkdirSync(security,{recursive:true})
 const phones=require('./phones.cjs')(security,phoneOrigin)
 async function protectSecret(text,file){
- const cipher=dpapi(Buffer.from(text),'Protect')
+ const cipher=dpapi(Buffer.from(text),'Protect',security)
  if(!cipher.length)throw Error('Windows key protection failed')
  fs.writeFileSync(path.join(security,file),cipher,{flag:'wx'})
 }
 async function unprotectSecret(file){
  const f=path.join(security,file)
- return fs.existsSync(f)?dpapi(fs.readFileSync(f),'Unprotect').toString():null
+ return fs.existsSync(f)?dpapi(fs.readFileSync(f),'Unprotect',security).toString():null
 }
 async function loadOrCreateDbKey() {
   const existing = await unprotectSecret('db.key')
@@ -294,11 +324,47 @@ channel('reports:audit', {}, async ({ input, actor }) => host.app.reports.auditL
 channel('reports:daily-close', { mutates: true }, async ({ input, actor }) => host.app.reports.dailyClose(actor, input || {}))
 channel('reports:closings', {}, async ({ actor }) => host.app.reports.closings(actor))
 channel('reports:export', {}, async ({ input, actor }) => exportReport(actor, input || {}))
+channel('reports:template', {}, async ({ input, actor }) => {
+  if (!can(actor, 'identity.manage')) fail('FORBIDDEN', 'للمالك فقط')
+  const key = String((input || {}).key || '')
+  if (!reportDesignKeys.includes(key)) fail('INVALID_INPUT', 'نوع تقرير غير معروف', { field: 'key' })
+  const raw = await host.db.read(async q => getSetting(q, 'report_tpl_' + key, ''))
+  let spec = null
+  try { spec = raw ? JSON.parse(raw) : null } catch { spec = null }
+  return { key, label: reportDesignLabel(key), spec }
+})
+channel('reports:save-template', { mutates: true }, async ({ input, actor }) => {
+  if (!can(actor, 'identity.manage')) fail('FORBIDDEN', 'للمالك فقط')
+  const key = String((input || {}).key || '')
+  if (!reportDesignKeys.includes(key)) fail('INVALID_INPUT', 'نوع تقرير غير معروف', { field: 'key' })
+  if (!(input || {}).remove) normalizeReportSpec(input.spec || {})
+  return host.db.tx(async q => {
+    if ((input || {}).remove) {
+      await setSetting(q, 'report_tpl_' + key, '')
+    } else {
+      await setSetting(q, 'report_tpl_' + key, JSON.stringify(normalizeReportSpec(input.spec || {})))
+    }
+    await audit(q, host.app.ctx, { actorId: actor.id, action: 'REPORT_TEMPLATE_SAVED', entityType: 'report_template', entityId: key, after: { remove: Boolean((input || {}).remove) } })
+    return true
+  })
+})
+channel('reports:template-preview', {}, async ({ input, actor }) => {
+  if (!can(actor, 'identity.manage')) fail('FORBIDDEN', 'للمالك فقط')
+  const payload = input || {}
+  const key = String(payload.key || '')
+  if (!reportDesignKeys.includes(key)) fail('INVALID_INPUT', 'نوع تقرير غير معروف', { field: 'key' })
+  const report = await host.app.reports.generate(actor, { report: key, ...(payload.filters || {}) })
+  const identity = await host.db.read(async q => ({ shopName: await getSetting(q, 'shop_name', 'محل الصياغة'), logoDataUrl: await getSetting(q, 'logo_data_url', '') }))
+  const spec = normalizeReportSpec(payload.spec || {})
+  const html = reportHtml(report, { ...identity, generatedAt: new Date().toISOString() }, spec)
+  return { html, paper: spec.paper, orientation: spec.orientation, label: reportDesignLabel(key) }
+})
 
 channel('inventory:list', {}, async ({ input, actor }) => host.app.inventory.list(actor, input || {}))
 channel('inventory:get', {}, async ({ input, actor }) => host.app.inventory.getItem(actor, input || {}))
 channel('inventory:void', { mutates: true }, async ({ input, actor }) => host.app.inventory.voidItem(actor, input || {}))
 channel('inventory:adjust', { mutates: true }, async ({ input, actor }) => host.app.inventory.adjustWeight(actor, input || {}))
+channel('inventory:print-card', {}, async ({ input, actor }) => host.app.inventory.printCard(actor, input || {}))
 channel('barcode:resolve', {}, async ({ input, actor }) => host.app.inventory.resolve(actor, input || {}))
 
 channel('suppliers:list', {}, async ({ input, actor }) => host.app.suppliers.list(actor, input || {}))
@@ -405,6 +471,7 @@ channel('invoices:set-default', { mutates: true }, async ({ input, actor }) => h
 channel('invoices:delete-template', { mutates: true }, async ({ input, actor }) => host.app.invoices.deleteTemplate(actor, input || {}))
 channel('invoices:render', {}, async ({ input, actor }) => host.app.invoices.render(actor, input || {}))
 channel('invoices:preview', {}, async ({ input, actor }) => host.app.invoices.preview(actor, input || {}))
+channel('invoices:sample', {}, async ({ input, actor }) => host.app.invoices.sample(actor, input || {}))
 
 channel('backup:history', {}, async ({ actor }) => host.app.backup.history(actor, {}))
 channel('backup:auto-status', {}, async ({ actor }) => autoStatus(actor))
@@ -631,8 +698,10 @@ async function exportReport(actor, input) {
   } else if (format === 'xlsx') {
     content=await xlsxBuffer(report)
   } else {
-    const identity = await host.db.read(async q => ({ shopName: await getSetting(q, 'shop_name', 'محل الصياغة'), logoDataUrl: await getSetting(q, 'logo_data_url', '') }))
-    const html = pdfHtml(report, { generatedAt: new Date().toISOString(), shopName: identity.shopName, logoDataUrl: identity.logoDataUrl })
+    const identity = await host.db.read(async q => ({ shopName: await getSetting(q, 'shop_name', 'محل الصياغة'), logoDataUrl: await getSetting(q, 'logo_data_url', ''), savedSpec: await getSetting(q, 'report_tpl_' + report.type, '') }))
+    let savedSpec = null
+    try { savedSpec = identity.savedSpec ? JSON.parse(identity.savedSpec) : null } catch { savedSpec = null }
+    const html = pdfHtml(report, { generatedAt: new Date().toISOString(), shopName: identity.shopName, logoDataUrl: identity.logoDataUrl }, savedSpec ? normalizeReportSpec(savedSpec) : null)
 
     return {printHtml:html,format,filePath,rows:exportRows(report).length}
   }

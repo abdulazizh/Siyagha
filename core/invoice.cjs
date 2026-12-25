@@ -1,6 +1,7 @@
 'use strict'
 const { fail } = require('./errors.cjs')
 const { grams, formatIqd } = require('./gold.cjs')
+const { amountWords } = require('./tafqit.cjs')
 
 // Customer-invoice templates. The owner designs the invoice in the designer
 // screen (a spec is stored as JSON) or uploads a ready HTML file with
@@ -38,10 +39,11 @@ const TOKENS = [
   { token: '{{count}}', desc: 'عدد القطع' },
   { token: '{{total}}', desc: 'المبلغ الإجمالي' },
   { token: '{{total_weight}}', desc: 'صافي الوزن الكلي' },
+  { token: '{{amount_words}}', desc: 'المبلغ كتابةً (تفقيط)' },
   { token: '{{notes}}', desc: 'ملاحظات البيع' },
   { token: '{{footer}}', desc: 'نص التذييل' },
 ]
-const TOKEN_RE = /\{\{\s*(shop|logo|title|number|date|time|seller|customer|customer_code|customer_phone|items|totals|karat_summary|count|total|total_weight|notes|footer)\s*\}\}/g
+const TOKEN_RE = /\{\{\s*(shop|logo|title|number|date|time|seller|customer|customer_code|customer_phone|items|totals|karat_summary|count|total|total_weight|amount_words|notes|footer)\s*\}\}/g
 const ANY_TOKEN_RE = /\{\{\s*[a-z_]+\s*\}\}/
 
 function clean(value, max) {
@@ -56,23 +58,34 @@ function isHexColor(value) {
 // a saved template never breaks when the designer gains new options.
 function normalizeSpec(input = {}) {
   const scale = Number(input.fontScale)
+  const margin = Number(input.marginMm)
   return {
     name: clean(input.name, 60) || 'قالب فاتورة',
     paper: PAPERS[input.paper] ? input.paper : 'a5',
     accent: isHexColor(input.accent) ? String(input.accent).toLowerCase() : '#8a6a2e',
     title: clean(input.title, 40) || DEFAULT_TITLE,
     fontScale: Number.isFinite(scale) ? Math.min(1.3, Math.max(0.8, scale)) : 1,
+    marginMm: Number.isFinite(margin) ? Math.min(18, Math.max(4, Math.round(margin))) : null,
     showLogo: input.showLogo !== false,
     showShopName: input.showShopName !== false,
     showSeller: input.showSeller !== false,
     showCustomer: input.showCustomer !== false,
     showWeights: input.showWeights !== false,
     showKaratSummary: input.showKaratSummary !== false,
+    showAmountWords: input.showAmountWords === true,
     showNotes: input.showNotes !== false,
     showSignature: input.showSignature !== false,
     showFooter: input.showFooter !== false,
     footerText: clean(input.footerText, 160) || DEFAULT_FOOTER,
   }
+}
+
+// إعدادات مسبقة جاهزة يبدأ منها المالك من المصمم.
+const PRESETS = {
+  classic: { name: 'قالب كلاسيكي ذهبي', paper: 'a5', accent: '#8a6a2e', title: 'فاتورة بيع', fontScale: 1 },
+  minimal: { name: 'قالب بسيط نظيف', paper: 'a5', accent: '#31475a', title: 'فاتورة بيع', fontScale: 1, showLogo: false, showKaratSummary: false, showSignature: false, footerText: 'الأثمن درعكم — أمانة وثقة' },
+  official: { name: 'فاتورة رسمية A4', paper: 'a4', accent: '#1f4e46', title: 'فاتورة بيع مصاغ', fontScale: 1.15, showAmountWords: true, marginMm: 14 },
+  thermal: { name: 'رول حراري مدمج', paper: 'roll80', accent: '#222222', title: 'فاتورة', fontScale: 1.15, showLogo: false, showKaratSummary: false, showNotes: false, showSignature: false, showFooter: false },
 }
 
 function escapeHtml(value) {
@@ -81,7 +94,7 @@ function escapeHtml(value) {
 
 function safeLogo(value) {
   const text = String(value || '')
-  return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(text) ? text : ''
+  return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(text) ? text : ''
 }
 
 // ---------------------------------------------------------------------------
@@ -121,6 +134,11 @@ function totalsHtml(data) {
   </div>`
 }
 
+function amountWordsHtml(data) {
+  const words = amountWords(data.totalIqd)
+  return words ? `<div class="inv-words">المبلغ كتابةً: <b>${escapeHtml(words)}</b></div>` : ''
+}
+
 function designedBody(data, spec) {
   const logo = spec.showLogo ? safeLogo(data.logoDataUrl) : ''
   const head = [
@@ -155,6 +173,7 @@ function designedBody(data, spec) {
     itemsHtml(data, spec),
     spec.showKaratSummary ? karatSummaryHtml(data) : '',
     totalsHtml(data),
+    spec.showAmountWords ? amountWordsHtml(data) : '',
     notes, signature, footer,
   ].join('')
 }
@@ -162,7 +181,7 @@ function designedBody(data, spec) {
 function designedHtml(data, spec) {
   const paper = PAPERS[spec.paper] || PAPERS.a5
   const page = spec.paper === 'a4' ? 'A4' : spec.paper === 'a5' ? 'A5' : '80mm 297mm'
-  const margin = spec.paper === 'roll80' ? '4mm 3mm' : '10mm'
+  const margin = spec.marginMm ? `${spec.marginMm}mm` : (spec.paper === 'roll80' ? '4mm 3mm' : '10mm')
   const font = 10 * spec.fontScale
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${escapeHtml(spec.title)} ${escapeHtml(data.number)}</title><style>
     @page{size:${page};margin:${margin}}
@@ -194,6 +213,8 @@ function designedHtml(data, spec) {
     .inv-amount{background:var(--accent);border-color:var(--accent)}
     .inv-amount span{color:#f3ead7}
     .inv-amount b{color:#fff;font-size:1.3em}
+    .inv-words{font-size:.9em;color:#3c4a46;background:#f7f4ee;border:0.6pt dashed #cfc7b2;border-radius:2mm;padding:1.6mm 3mm;margin-bottom:3mm}
+    .inv-words b{color:var(--accent)}
     .inv-notes{font-size:.88em;color:#3c4a46;border:0.4pt dashed #cfc7b2;border-radius:2mm;padding:1.6mm 3mm;margin-bottom:3mm}
     .inv-sign{display:flex;justify-content:space-between;gap:8mm;margin:6mm 2mm 3mm;color:#5b6b67;font-size:.85em}
     .inv-sign span{border-top:0.5pt solid #9aa5a0;padding-top:1.2mm;flex:1;text-align:center;max-width:45mm}
@@ -243,6 +264,7 @@ function tokenValues(data) {
     total: escapeHtml(formatIqd(data.totalIqd)),
     total_weight: escapeHtml(grams(data.totalWeightMg)),
     notes: escapeHtml(data.notes || ''),
+    amount_words: escapeHtml(amountWords(data.totalIqd)),
     footer: escapeHtml(DEFAULT_FOOTER),
   }
 }
@@ -291,4 +313,4 @@ function sampleData(overrides = {}) {
   }
 }
 
-module.exports = { PAPERS, TOKENS, DEFAULT_TITLE, DEFAULT_FOOTER, MAX_HTML, normalizeSpec, sanitizeUploadedHtml, hasKnownToken, renderInvoice, sampleData, escapeHtml }
+module.exports = { PAPERS, TOKENS, DEFAULT_TITLE, DEFAULT_FOOTER, MAX_HTML, PRESETS, normalizeSpec, sanitizeUploadedHtml, hasKnownToken, renderInvoice, sampleData, escapeHtml }

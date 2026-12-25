@@ -42,8 +42,8 @@ async function xlsxBuffer(report) {
 
 // The A4 page the printer (or the PDF writer of the Electron main) turns
 // into a PDF file.
-function pdfHtml(report, meta) {
-  return reportHtml(report, meta)
+function pdfHtml(report, meta, spec = null) {
+  return reportHtml(report, meta, spec)
 }
 
 module.exports = { exportRows, csvText, xlsxBuffer, pdfHtml }

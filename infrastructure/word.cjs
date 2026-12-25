@@ -56,7 +56,7 @@ async function render(bytes,report,shop,date,logo){
  return zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'})
 }
 async function addLogo(zip,key,doc,p,data){
- const m=/^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(data)
+ const m=/^data:image\/(png|jpeg);base64,([A-Za-z0-9+\/=]+)$/.exec(data)
  if(!m)return
  const ext=m[1],name='siyagha-logo.'+ext
  const rid='r'+require('node:crypto').randomBytes(8).toString('hex')
@@ -75,4 +75,4 @@ async function addLogo(zip,key,doc,p,data){
  const drawing='<w:r xmlns:w="'+W+'" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:pict><v:rect style="width:48pt;height:36pt" stroked="f"><v:imagedata r:id="'+rid+'"/></v:rect></w:pict></w:r>'
  p.appendChild(doc.importNode(xml(drawing).documentElement,true))
 }
-module.exports={open,render}
+module.exports={open,render,addLogo}

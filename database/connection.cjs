@@ -10,7 +10,7 @@ const { normalizeSpec } = require('../core/invoice.cjs')
 
 const rawKey = key => {
   assert(Buffer.isBuffer(key) && key.length === 32, 'Database key must be 32 bytes')
-  return '"x\'' + key.toString('hex') + '\'"'
+  return '"x\'' + key.toString('hex') + '\'' + '"'
 }
 
 function call(handle, method, ...args) {
@@ -269,6 +269,32 @@ async function migrateInvoices(db, now) {
   })
 }
 
+// ---------------------------------------------------------------------------
+// Word invoice templates migration (v5 -> v6): the customer invoice may now
+// be a ready .docx file uploaded by the owner (kind DOCX), rendered with the
+// sale data into a downloadable Word document. The registry table is rebuilt
+// because the kind column carries a CHECK constraint.
+// ---------------------------------------------------------------------------
+async function migrateInvoiceWord(db, now) {
+  await db.iface.exec('PRAGMA foreign_keys=OFF')
+  try {
+    await db.tx(async q => {
+      const block = extractCreateTable(DDL, 'invoice_templates')
+      if (!block) throw new AppError('DB_UNAVAILABLE', 'تعذّر ترحيل قاعدة البيانات (جدول invoice_templates)')
+      const rebuilt = block
+        .replace('CREATE TABLE invoice_templates (', 'CREATE TABLE invoice_templates__v6 (')
+        .replace("kind TEXT NOT NULL CHECK (kind IN ('DESIGN', 'HTML'))", "kind TEXT NOT NULL CHECK (kind IN ('DESIGN', 'HTML', 'DOCX'))")
+      await q.exec(rebuilt)
+      await q.exec('INSERT INTO invoice_templates__v6 SELECT * FROM invoice_templates')
+      await q.exec('DROP TABLE invoice_templates')
+      await q.exec('ALTER TABLE invoice_templates__v6 RENAME TO invoice_templates')
+      await q.run('INSERT INTO schema_migrations(version, applied_at, checksum) VALUES (?,?,?)', [6, now, 'invoice-word-templates'])
+    })
+  } finally {
+    await db.iface.exec('PRAGMA foreign_keys=ON')
+  }
+}
+
 async function initialize(db, now = new Date().toISOString()) {
   const hasTable = await db.read(q => q.scalar("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='schema_migrations'"))
   if (!hasTable) {
@@ -288,12 +314,14 @@ async function initialize(db, now = new Date().toISOString()) {
     // the karat list can be managed from Settings. v3 gives scrap its own
     // karat per piece and keeps the weight ledger per karat. v4 adds the
     // customer registry and links sales to customers. v5 adds the customer
-    // invoice template registry (designed + uploaded templates).
+    // invoice template registry (designed + uploaded templates). v6 lets the
+    // registry carry uploaded Word templates (kind DOCX).
     let current = Number(version)
     if (current < 2) { await migrateKarats(db, now); current = 2 }
     if (current < 3) { await migrateScrapKarats(db, now); current = 3 }
     if (current < 4) { await migrateCustomers(db, now); current = 4 }
     if (current < 5) { await migrateInvoices(db, now); current = 5 }
+    if (current < 6) { await migrateInvoiceWord(db, now); current = 6 }
     return { fresh: false, version: SCHEMA_VERSION, migrated: true }
   }
   return { fresh: false, version }

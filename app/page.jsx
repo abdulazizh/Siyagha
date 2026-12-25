@@ -13,7 +13,6 @@ import Scrap from './screens/Scrap'
 import Stocktake from './screens/Stocktake'
 import Reports from './screens/Reports'
 import Labels from './screens/Labels'
-import InvoiceDesigner from './screens/InvoiceDesigner'
 import Settings, { applyTheme } from './screens/Settings'
 import MobileSeller, { MobileLogin, MobileLock } from './screens/MobileSeller'
 import CommandPalette from './components/CommandPalette'
@@ -31,13 +30,12 @@ const ROUTES = [
   { id: 'customers', label: 'الزبائن', icon: 'user', allow: a => anyPerm(a, 'customers.view', 'customers.manage', 'sales.create'), keywords: ['زبون', 'زبائن', 'عميل', 'هاتف', 'مشتريات', 'سجل'] },
   { id: 'stocktake', label: 'الجرد', icon: 'audit', allow: a => anyPerm(a, 'stocktake.manage', 'dashboard.view'), shortcut: 'F8', keywords: ['جرد', 'مخزون', 'فروق', 'تسوية'] },
   { id: 'reports', label: 'التقارير', icon: 'file', allow: a => anyPerm(a, 'reports.view', 'audit.view'), keywords: ['تقرير', 'تصدير', 'إغلاق', 'عمليات', 'تدقيق'] },
-  { id: 'settings', label: 'الإعدادات', icon: 'settings', allow: a => anyPerm(a, 'settings.manage', 'access.manage', 'backup.manage', 'labels.print'), keywords: ['إعدادات', 'محل', 'شعار', 'أصناف', 'مظهر', 'قفل', 'مستخدمون', 'نسخ', 'ليبل'] },
+  { id: 'settings', label: 'الإعدادات', icon: 'settings', allow: a => anyPerm(a, 'settings.manage', 'access.manage', 'backup.manage', 'labels.print'), keywords: ['إعدادات', 'محل', 'شعار', 'أصناف', 'مظهر', 'قفل', 'مستخدمون', 'نسخ', 'ليبل', 'فواتير', 'قوالب'] },
 ]
 
 // Reachable from inside a section rather than from the menu.
 const SUB_ROUTES = [
   { id: 'labels', label: 'الملصقات', icon: 'tag', allow: a => anyPerm(a, 'labels.print', 'inventory.view', 'identity.manage', 'receipt.post'), shortcut: 'F7', keywords: ['ملصق', 'باركود', 'طباعة', 'تصميم'] },
-  { id: 'invoices', label: 'الفواتير', icon: 'receipt', allow: a => perm(a, 'identity.manage'), keywords: ['فاتورة', 'فواتير', 'قالب', 'قوالب', 'طباعة', 'تصميم', 'زبون'] },
 ]
 
 function allowedRoutesFor(actor) {
@@ -80,7 +78,9 @@ function AppShell({ session, onSession, onRefresh }) {
   }, [])
 
   const routes = useMemo(() => allowedRoutesFor(actor), [actor])
-  const navRoutes = useMemo(() => routes.filter(r => r.id !== 'labels' && r.id !== 'invoices'), [routes])
+  // الملصقات تبقى أداةً تُفتح من شاشاتها؛ أما «الفواتير» فقِسم داخل الإعدادات
+  // (تصميم الفاتورة ورفع قوالب HTML/Word) لا تظهر في القائمة الجانبية.
+  const navRoutes = useMemo(() => routes.filter(r => r.id !== 'labels'), [routes])
   const routeMap = useMemo(() => new Map(routes.map(r => [r.id, r])), [routes])
   const currentRoute = nav.route && routeMap.has(nav.route) ? nav.route : (navRoutes[0]?.id || null)
   const currentParams = nav.params
@@ -207,7 +207,6 @@ function AppShell({ session, onSession, onRefresh }) {
       case 'stocktake': screen = <Stocktake {...props} />; break
       case 'reports': screen = <Reports {...props} />; break
       case 'labels': screen = <Labels {...props} />; break
-      case 'invoices': screen = <InvoiceDesigner {...props} />; break
       case 'settings': screen = <Settings {...props} onIdentitySaved={setIdentity} />; break
       default: screen = <EmptyState title="الشاشة غير متاحة" />
     }
