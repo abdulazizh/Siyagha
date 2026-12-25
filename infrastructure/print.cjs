@@ -1,6 +1,7 @@
 'use strict'
 const { barcode } = require('./files.cjs')
 const { elementText } = require('../core/labels.cjs')
+const { normalizeReportSpec } = require('../core/reportTemplate.cjs')
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))
@@ -16,7 +17,7 @@ function escapeHtml(value) {
 //    designer keep printing exactly as they did.
 function safeLogo(value) {
   const text = String(value || '')
-  return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(text) ? text : ''
+  return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(text) ? text : ''
 }
 
 // One element of the label, positioned in millimetres and rotated around its
@@ -160,75 +161,149 @@ function labelsHtml(jobs) {
   </style></head><body>${parts.join('')}</body></html>`
 }
 
-// Printable A4 report (RTL) used by the PDF export of every report.
+// Printable report page (RTL) used by the PDF export and print of every
+// report. Each report may carry its own design template (a spec saved by the
+// owner — see core/reportTemplate.cjs): paper size and orientation, accent
+// colour, which sections print (logo, cards, summary, totals row, stamp,
+// footer) and an optional title override. Without a spec the improved default
+// design prints.
 //
 // The report may bring three extras that make the printed page clearer:
 //  - meta.logoDataUrl: the shop logo, shown in the header;
 //  - report.cards: the few figures the shop reads first (opening, movement,
 //    closing), printed as boxes above the table;
 //  - report.totalsRow: one extra row under the table (the totals of the period).
-function reportHtml(report = {}, meta = {}) {
+function reportHtml(report = {}, meta = {}, specInput = null) {
+  const spec = normalizeReportSpec(specInput || {})
   const columns = Array.isArray(report.columns) ? report.columns : []
   const rows = Array.isArray(report.rows) ? report.rows : []
   const summary = Array.isArray(report.summary) ? report.summary : []
   const cards = Array.isArray(report.cards) ? report.cards : []
-  const title = String(report.title || "تقرير")
-  const shopName = String(meta.shopName || "محل الصياغة")
-  const logo = safeLogo(meta.logoDataUrl)
+  const title = spec.title || String(report.title || 'تقرير')
+  const shopName = spec.showShopName ? String(meta.shopName || 'محل الصياغة') : ''
+  const logo = spec.showLogo ? safeLogo(meta.logoDataUrl) : ''
   const generated = meta.generatedAt ? new Date(meta.generatedAt) : new Date()
-  const dateLabel = report.meta && report.meta.businessDate ? String(report.meta.businessDate) : ""
-  const stamp = Number.isNaN(generated.getTime()) ? "" : generated.toISOString().slice(0, 19).replace("T", " ")
-  const logoHtml = logo ? `<img class="logo" src="${logo}" alt="">` : ""
+  const dateLabel = report.meta && report.meta.businessDate ? String(report.meta.businessDate) : ''
+  const stamp = Number.isNaN(generated.getTime()) ? '' : generated.toISOString().slice(0, 19).replace('T', ' ')
+  const page = spec.paper === 'a5' ? 'A5' : 'A4'
+  const orient = spec.orientation === 'landscape' ? ' landscape' : ''
+  const logoHtml = logo ? `<img class="logo" src="${logo}" alt="">` : ''
   const head = `<header>
-    <div class="head-main">${logoHtml}<div><h1>${escapeHtml(title)}</h1><div class="meta">${escapeHtml(shopName)}${dateLabel ? " · " + escapeHtml(dateLabel) : ""}</div></div></div>
-    <div class="meta">${escapeHtml(stamp)}</div>
+    <div class="head-main">${logoHtml}<div><h1>${escapeHtml(title)}</h1><div class="meta">${escapeHtml(shopName)}${dateLabel ? ' · ' + escapeHtml(dateLabel) : ''}</div></div></div>
+    ${spec.showStamp && stamp ? `<div class="meta">${escapeHtml(stamp)}</div>` : ''}
   </header>`
-  const cardsHtml = cards.length
-    ? `<div class="cards">${cards.map(card => `<div class="card"><span>${escapeHtml(String(card.label ?? ""))}</span><strong>${escapeHtml(String(card.value ?? ""))}</strong>${card.sub !== undefined && card.sub !== null && card.sub !== "" ? `<small>${escapeHtml(String(card.sub))}</small>` : ""}</div>`).join("")}</div>`
-    : ""
+  const cardsHtml = spec.showCards && cards.length
+    ? `<div class="cards">${cards.map(card => `<div class="card"><span>${escapeHtml(String(card.label ?? ''))}</span><strong>${escapeHtml(String(card.value ?? ''))}</strong>${card.sub !== undefined && card.sub !== null && card.sub !== '' ? `<small>${escapeHtml(String(card.sub))}</small>` : ''}</div>`).join('')}</div>`
+    : ''
   // A report that prints its figures as boxes lists the remaining facts
   // instead of repeating the whole summary.
   const facts = Array.isArray(report.facts) && report.facts.length ? report.facts : summary
-  const summaryHtml = facts.length
-    ? `<div class="summary">${facts.map(line => `<span>${escapeHtml(String(line))}</span>`).join("")}</div>`
-    : ""
-  const cellClass = col => [col.numeric ? "num" : "", col.mono ? "mono" : ""].filter(Boolean).join(" ")
-  const bodyRows = rows.map(row => `<tr>${columns.map(col => `<td class="${cellClass(col)}">${escapeHtml(String(row[col.key] ?? ""))}</td>`).join("")}</tr>`).join("")
-  const totalsRow = report.totalsRow
-    ? `<tr class="totals">${columns.map(col => `<td class="${cellClass(col)}">${escapeHtml(String(report.totalsRow[col.key] ?? ""))}</td>`).join("")}</tr>`
-    : ""
+  const summaryHtml = spec.showSummary && facts.length
+    ? `<div class="summary">${facts.map(line => `<span>${escapeHtml(String(line))}</span>`).join('')}</div>`
+    : ''
+  const cellClass = col => [col.numeric ? 'num' : '', col.mono ? 'mono' : ''].filter(Boolean).join(' ')
+  const bodyRows = rows.map(row => `<tr>${columns.map(col => `<td class="${cellClass(col)}">${escapeHtml(String(row[col.key] ?? ''))}</td>`).join('')}</tr>`).join('')
+  const totalsRow = spec.showTotalsRow && report.totalsRow
+    ? `<tr class="totals">${columns.map(col => `<td class="${cellClass(col)}">${escapeHtml(String(report.totalsRow[col.key] ?? ''))}</td>`).join('')}</tr>`
+    : ''
   const table = rows.length
-    ? `<table><thead><tr>${columns.map(col => `<th class="${cellClass(col)}">${escapeHtml(col.label)}</th>`).join("")}</tr></thead>
+    ? `<table><thead><tr>${columns.map(col => `<th class="${cellClass(col)}">${escapeHtml(col.label)}</th>`).join('')}</tr></thead>
       <tbody>${bodyRows}${totalsRow}</tbody></table>`
     : `<div class="empty">لا توجد بيانات لعرضها في هذا التقرير</div>`
-  const foot = `<footer>${escapeHtml(shopName)} · ${escapeHtml(title)}</footer>`
+  const foot = spec.showFooter
+    ? `<footer>${escapeHtml(spec.footerText || [shopName, title].filter(Boolean).join(' · '))}</footer>`
+    : ''
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>
-    @page{size:A4;margin:12mm}
-    *{box-sizing:border-box}
-    body{font-family:"Noto Sans Arabic","Segoe UI",Tahoma,sans-serif;color:#142E33;font-size:10pt;margin:0}
-    header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1.2pt solid #142E33;padding-bottom:3mm;margin-bottom:4mm;gap:6mm}
+    @page{size:${page}${orient};margin:${spec.paper === 'a5' ? '9mm' : '12mm'}}
+    *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    body{font-family:"Noto Sans Arabic","Segoe UI",Tahoma,sans-serif;color:#182826;font-size:${(10 * spec.fontScale).toFixed(2)}pt;margin:0}
+    header{display:flex;justify-content:space-between;align-items:center;border-bottom:2.2pt solid ${spec.accent};padding-bottom:2.6mm;margin-bottom:4mm;gap:6mm}
     .head-main{display:flex;align-items:center;gap:4mm}
-    .logo{width:16mm;height:16mm;object-fit:contain;flex:none}
-    h1{font-size:16pt;margin:0}
-    .meta{font-size:8.5pt;color:#617574;text-align:left;direction:ltr}
-    .cards{display:flex;gap:3mm;margin:0 0 4mm;flex-wrap:wrap}
-    .card{flex:1 1 30mm;border:.6pt solid #C9D6D3;border-radius:2mm;background:#F7FAF9;padding:2.4mm 3mm;display:flex;flex-direction:column;gap:.6mm}
-    .card span{font-size:8.5pt;color:#617574;font-weight:700}
-    .card strong{font-size:12pt;line-height:1.3}
-    .card small{font-size:9pt;color:#617574}
-    .summary{display:flex;flex-wrap:wrap;gap:2mm 6mm;padding:2.5mm 0;border-bottom:.5pt solid #DCE5E2;margin-bottom:4mm;font-size:8.8pt;font-weight:600;color:#3D5453}
-    table{width:100%;border-collapse:collapse;font-size:9.2pt}
-    th{background:#142e33;color:#fff;padding:1.8mm 2mm;text-align:right;font-weight:700}
+    .logo{width:15mm;height:15mm;object-fit:contain;flex:none}
+    h1{font-size:15pt;margin:0;color:${spec.accent}}
+    .meta{font-size:8.5pt;color:#5f7370;text-align:left;direction:ltr;margin-top:.6mm}
+    .cards{display:flex;gap:2.6mm;margin:0 0 4mm;flex-wrap:wrap}
+    .card{flex:1 1 28mm;border:.7pt solid ${spec.accent}55;border-top:2.2pt solid ${spec.accent};border-radius:1.6mm;background:#FAFCFB;padding:2.2mm 2.8mm;display:flex;flex-direction:column;gap:.5mm}
+    .card span{font-size:8.3pt;color:#5f7370;font-weight:700}
+    .card strong{font-size:11.5pt;line-height:1.3;color:#182826}
+    .card small{font-size:8.6pt;color:#5f7370}
+    .summary{display:flex;flex-wrap:wrap;gap:1.6mm 5mm;padding:2.4mm 3mm;background:#F2F6F4;border-radius:1.6mm;margin-bottom:4mm;font-size:8.8pt;font-weight:600;color:#3D5453}
+    table{width:100%;border-collapse:collapse;font-size:9.1pt}
+    th{background:${spec.accent};color:#fff;padding:1.8mm 2mm;text-align:right;font-weight:700}
     td{padding:1.5mm 2mm;border-bottom:.4pt solid #DCE5E2;text-align:right}
-    tr:nth-child(even) td{background:#F3F5F4}
-    tr.totals td{background:#EAF1EF!important;font-weight:700;border-top:1pt solid #142E33;border-bottom:none}
+    tr:nth-child(even) td{background:#F4F7F6}
+    tr.totals td{background:#EAF1EF!important;font-weight:700;border-top:1.1pt solid ${spec.accent};border-bottom:none}
     .num{direction:ltr;unicode-bidi:isolate;text-align:right;font-variant-numeric:tabular-nums}
     .mono{font-family:"IBM Plex Mono",Consolas,monospace;direction:ltr;unicode-bidi:isolate}
-    .empty{padding:10mm;text-align:center;color:#617574}
-    footer{margin-top:4mm;font-size:8pt;text-align:center;color:#617574}
+    .empty{padding:10mm;text-align:center;color:#5f7370}
+    footer{margin-top:4.5mm;border-top:.5pt solid #DCE5E2;padding-top:1.8mm;font-size:8pt;text-align:center;color:#5f7370}
     thead{display:table-header-group}
     tr{page-break-inside:avoid}
   </style></head><body>${head}${cardsHtml}${summaryHtml}${table}${foot}</body></html>`
 }
 
-module.exports = { labelsHtml, reportHtml, escapeHtml }
+// Printable item card (A6, RTL): the piece barcode the shop scans, the three
+// weights and the card facts, laid out for the counter printer. Used by the
+// item card screen's direct print button.
+function itemCardHtml(card = {}, meta = {}) {
+  const title = 'بطاقة قطعة'
+  const shopName = String(meta.shopName || 'محل الصياغة')
+  const logo = safeLogo(meta.logoDataUrl)
+  const code = String(card.itemCode || '')
+  const barcodeValue = String(card.barcode || code)
+  let bars = ''
+  try { bars = barcode(barcodeValue) } catch { bars = '' }
+  const barcodeBox = bars
+    ? `<div class="bc">${bars}</div><div class="code ltr">${escapeHtml(barcodeValue)}</div>`
+    : `<div class="code ltr">${escapeHtml(barcodeValue)}</div>`
+  const stamp = meta.generatedAt ? new Date(meta.generatedAt) : new Date()
+  const stampLabel = Number.isNaN(stamp.getTime()) ? '' : stamp.toISOString().slice(0, 16).replace('T', ' ')
+  const weights = [
+    { label: 'الوزن الإجمالي', value: `${escapeHtml(card.gross ?? '')} غ` },
+    { label: 'غير الذهب', value: `${escapeHtml(card.other ?? '')} غ` },
+    { label: 'صافي الذهب', value: `${escapeHtml(card.net ?? '')} غ` },
+  ]
+  const facts = [
+    ['الصنف', card.categoryName || '—'],
+    ['العيار', card.karat || '—'],
+    ['الرمز الداخلي', code || '—'],
+    ['الحالة', card.statusLabel || '—'],
+    ['بلد المنشأ', card.countryName || '—'],
+    ['المورد', card.supplierName || 'مخزون افتتاحي'],
+    ['تاريخ التسجيل', card.registeredLabel || '—'],
+  ]
+  const notes = card.notes ? `<div class="notes">ملاحظات: ${escapeHtml(card.notes)}</div>` : ''
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>
+    @page{size:A6 portrait;margin:7mm}
+    *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    body{font-family:"Noto Sans Arabic","Segoe UI",Tahoma,sans-serif;color:#142E33;font-size:10pt;margin:0}
+    header{display:flex;align-items:center;gap:3mm;border-bottom:1.2pt solid #142E33;padding-bottom:2.5mm;margin-bottom:3mm}
+    .logo{width:13mm;height:13mm;object-fit:contain;flex:none}
+    .shop{font-weight:700;font-size:11.5pt}
+    h1{margin:0;font-size:10pt;font-weight:400;color:#617574}
+    .bcwrap{border:.8pt solid #C9D6D3;border-radius:2mm;padding:3mm 3mm 2mm;margin-bottom:3mm;text-align:center;background:#fff}
+    .bc svg{width:88%;height:auto;max-height:24mm;display:block;margin:0 auto}
+    .code{font-family:"IBM Plex Mono",Consolas,monospace;letter-spacing:.4px;font-weight:700;font-size:12pt;margin-top:1.5mm}
+    .bc-type{font-size:8pt;color:#617574;margin-top:.6mm}
+    .weights{display:flex;gap:2.5mm;margin-bottom:3mm}
+    .weights>div{flex:1;border:.6pt solid #C9D6D3;border-radius:2mm;background:#F7FAF9;padding:2mm 2.5mm;text-align:center}
+    .weights span{display:block;font-size:8pt;color:#617574;font-weight:700}
+    .weights b{font-size:11.5pt}
+    table{width:100%;border-collapse:collapse;font-size:9.5pt}
+    td{padding:1.5mm 2mm;border-bottom:.4pt solid #DCE5E2}
+    td.k{color:#617574;width:34mm}
+    td.v{font-weight:600}
+    .notes{margin-top:3mm;font-size:9pt;border:.4pt dashed #cfc7b2;border-radius:2mm;padding:2mm 2.5mm;color:#3D5453}
+    footer{margin-top:4mm;border-top:.5pt solid #DCE5E2;padding-top:1.6mm;display:flex;justify-content:space-between;font-size:8pt;color:#617574}
+    .ltr{direction:ltr;unicode-bidi:isolate}
+  </style></head><body>
+    <header>${logo ? `<img class="logo" src="${logo}" alt="">` : ''}<div><div class="shop">${escapeHtml(shopName)}</div><h1>${title}</h1></div></header>
+    <div class="bcwrap">${barcodeBox}<div class="bc-type">${escapeHtml(card.barcodeType || 'باركود داخلي')}</div></div>
+    <div class="weights">${weights.map(w => `<div><span>${w.label}</span><b class="ltr">${w.value}</b></div>`).join('')}</div>
+    <table><tbody>${facts.map(([k, v]) => `<tr><td class="k">${escapeHtml(k)}</td><td class="v">${escapeHtml(String(v))}</td></tr>`).join('')}</tbody></table>
+    ${notes}
+    <footer><span>${escapeHtml(shopName)}</span><span class="ltr">${escapeHtml(stampLabel)}</span></footer>
+  </body></html>`
+}
+
+module.exports = { labelsHtml, reportHtml, itemCardHtml, escapeHtml }
