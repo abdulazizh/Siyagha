@@ -1,6 +1,13 @@
 'use strict'
-const { id, requirePermission, can, fail, cleanText, audit, nextSequence, allocateNumber, checkIdempotency, assertNoStocktake, pageParams, activeKarats } = require('./helpers.cjs')
+const { id, requirePermission, can, fail, cleanText, audit, nextSequence, allocateNumber, checkIdempotency, assertNoStocktake, pageParams, activeKarats, getSetting } = require('./helpers.cjs')
 const { grams, weights } = require('../core/gold.cjs')
+const { itemCardHtml } = require('../infrastructure/print.cjs')
+
+// The status labels printed on the item card — the same wording the inventory
+// screen shows.
+const CARD_STATUS = {
+  AVAILABLE: 'متوفرة', SOLD: 'مباعة', REVIEW: 'قيد المراجعة', RETURNED: 'معادة للمورد', MISSING: 'مفقودة', VOID: 'ملغاة',
+}
 
 const countryNameSql = `coalesce((SELECT name FROM countries WHERE id=ji.country_id),
   CASE WHEN ji.notes LIKE 'عينة V0.7 · %' THEN
@@ -88,7 +95,7 @@ module.exports = function createInventory(ctx) {
         for (const row of sumRows) {
           const bucket = { count: Number(row.count), netMg: Number(row.net_mg), grossMg: Number(row.gross_mg), otherMg: Number(row.other_mg) }
           totals.byKarat[row.karat] = bucket
-          totals.count += bucket.count; totals.netMg += bucket.netMg; totals.grossMg += bucket.grossMg; totals.otherMg += bucket.otherMg
+          totals.count += bucket.count; totals.netMg += bucket.netMg; totals.grossMg += bucket.grossMg; totals.otherMg += bucket.other_mg
         }
       }
       return {
@@ -275,7 +282,48 @@ module.exports = function createInventory(ctx) {
   const adjustWeight = (actor, input = {}) => changeItem(actor, input, false)
   const voidItem = (actor, input = {}) => changeItem(actor, input, true)
 
-  return { resolve, list, getItem, adjustWeight, voidItem }
+  // بطاقة القطعة: تُطبع مباشرة من شاشة المخزون — الباركود الذي يمسحه المحل
+  // والأوزان الثلاثة وحقائق القطعة على بطاقة A6. تظل مطبوعة حتى للقطعة
+  // المباعة: البطاقة سِجل لا ملصق رفّ.
+  async function printCard(actor, input = {}) {
+    requirePermission(actor, 'inventory.view')
+    const itemId = String(input.itemId || '')
+    if (!itemId) fail('INVALID_INPUT', 'اختر القطعة', { field: 'itemId' })
+    return db.tx(async q => {
+      const row = await q.get(
+        `SELECT ji.*, c.name AS category_name, s.name AS supplier_name, ${countryNameSql} AS country_name
+         FROM jewelry_items ji JOIN categories c ON c.id = ji.category_id
+         LEFT JOIN suppliers s ON s.id = ji.original_supplier_id WHERE ji.id = ?`, [itemId],
+      )
+      if (!row) fail('NOT_FOUND', 'القطعة غير موجودة', { field: 'itemId' })
+      const bc = await q.get(
+        `SELECT value, type FROM item_barcodes WHERE item_id = ? AND active = 1 AND scannable = 1
+         ORDER BY CASE WHEN type='INTERNAL' THEN 0 ELSE 1 END, created_at LIMIT 1`, [itemId],
+      )
+      const identity = {
+        shopName: await getSetting(q, 'shop_name', 'محل الصياغة'),
+        logoDataUrl: await getSetting(q, 'logo_data_url', ''),
+      }
+      const card = {
+        itemCode: row.item_code,
+        barcode: bc ? bc.value : row.item_code,
+        barcodeType: bc ? (bc.type === 'INTERNAL' ? 'باركود داخلي قابل للمسح' : 'باركود المورد') : 'الرمز الداخلي — لا يوجد باركود نشط',
+        categoryName: row.category_name,
+        karat: row.karat,
+        gross: grams(row.gross_weight_mg), other: grams(row.other_weight_mg), net: grams(row.net_weight_mg),
+        statusLabel: CARD_STATUS[row.stock_status] || row.stock_status,
+        countryName: row.country_name || '—',
+        supplierName: row.supplier_name || 'مخزون افتتاحي',
+        registeredLabel: String(row.created_at || '').slice(0, 10),
+        notes: row.notes || '',
+      }
+      const html = itemCardHtml(card, { ...identity, generatedAt: ctx.now().toISOString() })
+      await audit(q, ctx, { actorId: actor.id, action: 'ITEM_CARD_PRINTED', entityType: 'item', entityId: itemId, after: { itemCode: row.item_code, status: row.stock_status } })
+      return { printHtml: html, format: 'pdf', filePath: `بطاقة-قطعة-${row.item_code}.pdf`, itemCode: row.item_code }
+    })
+  }
+
+  return { resolve, list, getItem, adjustWeight, voidItem, printCard }
 }
 
 module.exports.inventorySearch = inventorySearch
