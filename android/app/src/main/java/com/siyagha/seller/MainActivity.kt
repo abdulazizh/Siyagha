@@ -106,21 +106,6 @@ class MainActivity : AppCompatActivity() {
     private var pendingBarcodeAt = 0L
     private var pendingBarcodeCount = 0
 
-    @Volatile
-    private var lastDecodeAt = 0L
-
-    // Keep the lens hunting gently while no code is read: labels are often
-    // presented at different distances (hand-held, on the counter, on screen).
-    private val refocusTask = object : Runnable {
-        override fun run() {
-            if (scanMode == ScanMode.NONE || scannerContainer.visibility != View.VISIBLE) return
-            if (SystemClock.elapsedRealtime() - lastDecodeAt > 1300L) {
-                focusAt(previewView.width / 2f, previewView.height / 2f, announce = false)
-            }
-            previewView.postDelayed(this, 1800L)
-        }
-    }
-
     private var cameraPurpose = CameraPurpose.NONE
     private var pendingWebPermission: PermissionRequest? = null
 
@@ -605,7 +590,6 @@ class MainActivity : AppCompatActivity() {
         pendingBarcodeText = null
         pendingBarcodeAt = 0L
         pendingBarcodeCount = 0
-        lastDecodeAt = SystemClock.elapsedRealtime()
         torchOn = false
 
         pairingContainer.visibility = View.GONE
@@ -626,8 +610,6 @@ class MainActivity : AppCompatActivity() {
         btnScannerTorch.visibility = View.GONE
         scannerContainer.visibility = View.VISIBLE
         scanOverlay.startLineAnimation()
-        previewView.removeCallbacks(refocusTask)
-        previewView.postDelayed(refocusTask, 1600L)
 
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
@@ -650,7 +632,7 @@ class MainActivity : AppCompatActivity() {
                     ResolutionSelector.Builder()
                         .setResolutionStrategy(
                             ResolutionStrategy(
-                                Size(1280, 720),
+                                Size(1920, 1440),
                                 ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
                             )
                         )
@@ -778,8 +760,6 @@ class MainActivity : AppCompatActivity() {
             val decoded = frameDecoder.decode(image, profile, roi) ?: return
             val text = decoded.text
             if (text.isBlank() || generation != scannerGeneration || scanMode != mode) return
-            Log.i("SiyaghaScan", "decoded ${decoded.format} $text")
-            lastDecodeAt = SystemClock.elapsedRealtime()
 
             if (mode == ScanMode.PAIR_QR) {
                 handlePairingQrDecoded(text, generation)
@@ -873,7 +853,6 @@ class MainActivity : AppCompatActivity() {
         if (scanMode != ScanMode.NONE) Log.i("SiyaghaScan", "stopScanner mode=$scanMode")
         scannerGeneration++
         scanMode = ScanMode.NONE
-        previewView.removeCallbacks(refocusTask)
         try {
             cameraProvider?.unbindAll()
         } catch (_: Exception) {
