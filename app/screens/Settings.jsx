@@ -7,6 +7,7 @@ import LabelDesigner from './LabelDesigner'
 import Backup from './Backup'
 import AuditTrail from './AuditTrail'
 import Access from './Access'
+import InvoiceDesigner from './InvoiceDesigner'
 
 export function applyTheme(theme) {
   const value = theme === 'dark' ? 'dark' : 'light'
@@ -26,6 +27,7 @@ const MAX_LOGO_BYTES = 5 * 1024 * 1024
 const SETTINGS_ENTRIES = [
   { id: 'identity', title: 'هوية المحل', desc: 'اسم المحل ورفع الشعار', icon: 'gem' },
   { id: 'templates', title: 'قوالب تقارير Word', desc: 'رفع قالب DOCX وتجربة التصدير', icon: 'file' },
+  { id: 'invoices', title: 'فواتير الزبائن', desc: 'تصميم الفاتورة ورفع قوالب HTML وWord', icon: 'receipt' },
   { id: 'designer', title: 'تصميم ملصق الباركود', desc: 'قوالب جاهزة ومقاسات ومعاينة الطباعة', icon: 'print' },
   { id: 'references', title: 'القوائم المرجعية', desc: 'الأصناف وبلدان المنشأ', icon: 'box' },
   { id: 'appearance', title: 'المظهر', desc: 'الوضع النهاري والليلي', icon: 'sun' },
@@ -241,17 +243,13 @@ export default function Settings({ actor, params, navigate, onIdentitySaved }) {
       <div>
         {subPageHead('قوالب تقارير Word')}
         <WordTemplates />
-        <section className="panel" style={{ marginTop: 12 }}>
-          <div className="panel-head"><h2>قوالب فواتير الزبائن</h2></div>
-          <div className="panel-body stack-sm">
-            <p className="muted" style={{ margin: 0 }}>تصميم فاتورة الزبون، رفع قوالب HTML جاهزة، واختيار القالب الافتراضي الذي تُطبع به الفواتير بعد كل بيع.</p>
-            <button type="button" className="btn btn-secondary" onClick={() => navigate('invoices')}>
-              فتح شاشة الفواتير
-            </button>
-          </div>
-        </section>
       </div>
     )
+  }
+
+  // ---- فواتير الزبائن ----
+  if (tab === 'invoices') {
+    return <InvoiceDesigner actor={actor} navigate={navigate} onBack={backToList} />
   }
 
   // ---- تصميم ملصق الباركود ----
