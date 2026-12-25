@@ -40,11 +40,11 @@
                     android:background="@drawable/bg_mark">
 
                     <ImageView
-                        android:layout_width="32dp"
-                        android:layout_height="32dp"
+                        android:layout_width="36dp"
+                        android:layout_height="29dp"
                         android:layout_gravity="center"
                         android:contentDescription="@string/brand_ar"
-                        android:src="@drawable/ic_gem" />
+                        android:src="@drawable/ic_splash_mark" />
                 </FrameLayout>
 
                 <LinearLayout
