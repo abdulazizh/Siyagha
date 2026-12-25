@@ -30,45 +30,40 @@
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="20dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:layout_marginBottom="24dp"
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
 
                 <FrameLayout
-                    android:layout_width="56dp"
-                    android:layout_height="56dp"
+                    android:layout_width="72dp"
+                    android:layout_height="72dp"
                     android:background="@drawable/bg_mark">
 
                     <ImageView
-                        android:layout_width="36dp"
-                        android:layout_height="29dp"
+                        android:layout_width="44dp"
+                        android:layout_height="36dp"
                         android:layout_gravity="center"
                         android:contentDescription="@string/brand_ar"
                         android:src="@drawable/ic_splash_mark" />
                 </FrameLayout>
 
-                <LinearLayout
+                <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:orientation="vertical">
+                    android:layout_marginTop="12dp"
+                    android:text="@string/brand_ar"
+                    android:textColor="@color/sg_ink"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/brand_ar"
-                        android:textColor="@color/sg_ink"
-                        android:textSize="22sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:letterSpacing="0.16"
-                        android:text="@string/brand_en"
-                        android:textColor="@color/sg_muted"
-                        android:textSize="10sp" />
-                </LinearLayout>
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:letterSpacing="0.16"
+                    android:text="@string/brand_en"
+                    android:textColor="@color/sg_muted"
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <LinearLayout
