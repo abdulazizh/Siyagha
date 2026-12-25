@@ -1,4 +1,4 @@
-'use strict'
+﻿'use strict'
 const fs = require('node:fs')
 const path = require('node:path')
 const os = require('node:os')
@@ -59,6 +59,7 @@ function dpapi(bytes,operation,dir){
     '$result=[Security.Cryptography.ProtectedData]::'+operation+
     '($data,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser); [Convert]::ToBase64String($result)',input),'base64')
 }
+
 async function createRuntime(rootDir,phoneOrigin){
 const local=new AsyncLocalStorage()
 const sessions=new Map()
@@ -142,9 +143,9 @@ async function runAutoBackup(scope, reason) {
   if (scope === 'EXTERNAL') {
     const dir = await host.db.read(q => getSetting(q, 'backup_external_dir', ''))
     if (!dir) return null
-    return host.app.backup.createAutomatic({ secret, scope: 'EXTERNAL', directory: dir, reason: reason || 'نسخة خارجية يومية تلقائية' })
+    return host.app.backup.createAutomatic({ secret, scope: 'EXTERNAL', directory: dir, reason: reason || 'Ù†Ø³Ø®Ø© Ø®Ø§Ø±Ø¬ÙŠØ© ÙŠÙˆÙ…ÙŠØ© ØªÙ„Ù‚Ø§Ø¦ÙŠØ©' })
   }
-  return host.app.backup.createAutomatic({ secret, scope: 'LOCAL', reason: reason || 'نسخة محلية تلقائية عند التغيير' })
+  return host.app.backup.createAutomatic({ secret, scope: 'LOCAL', reason: reason || 'Ù†Ø³Ø®Ø© Ù…Ø­Ù„ÙŠØ© ØªÙ„Ù‚Ø§Ø¦ÙŠØ© Ø¹Ù†Ø¯ Ø§Ù„ØªØºÙŠÙŠØ±' })
 }
 
 async function backupTick({ force = false } = {}) {
@@ -166,11 +167,11 @@ async function backupTick({ force = false } = {}) {
       const last = await lastVerified('EXTERNAL')
       const due = !last || (now - new Date(last).getTime() >= intervalDays * 24 * 60 * 60 * 1000)
       if (due) {
-        try { await runAutoBackup('EXTERNAL') } catch (error) { backupState.lastError = { scope: 'EXTERNAL', message: error.message || 'فشلت النسخة الخارجية' } }
+        try { await runAutoBackup('EXTERNAL') } catch (error) { backupState.lastError = { scope: 'EXTERNAL', message: error.message || 'ÙØ´Ù„Øª Ø§Ù„Ù†Ø³Ø®Ø© Ø§Ù„Ø®Ø§Ø±Ø¬ÙŠØ©' } }
       }
     }
   } catch (error) {
-    backupState.lastError = { scope: 'LOCAL', message: error.message || 'فشل النسخ التلقائي' }
+    backupState.lastError = { scope: 'LOCAL', message: error.message || 'ÙØ´Ù„ Ø§Ù„Ù†Ø³Ø® Ø§Ù„ØªÙ„Ù‚Ø§Ø¦ÙŠ' }
   } finally {
     backupState.running = false
   }
@@ -211,24 +212,24 @@ async function currentState() {
 }
 
 async function requireActor() {
-  if (!local.getStore().userId) fail('AUTH_REQUIRED', 'سجّل الدخول للمتابعة')
-  if (local.getStore().locked) fail('AUTH_REQUIRED', 'الجلسة مقفلة. أدخل كلمة المرور للمتابعة.', { details: { locked: true } })
+  if (!local.getStore().userId) fail('AUTH_REQUIRED', 'Ø³Ø¬Ù‘Ù„ Ø§Ù„Ø¯Ø®ÙˆÙ„ Ù„Ù„Ù…ØªØ§Ø¨Ø¹Ø©')
+  if (local.getStore().locked) fail('AUTH_REQUIRED', 'Ø§Ù„Ø¬Ù„Ø³Ø© Ù…Ù‚ÙÙ„Ø©. Ø£Ø¯Ø®Ù„ ÙƒÙ„Ù…Ø© Ø§Ù„Ù…Ø±ÙˆØ± Ù„Ù„Ù…ØªØ§Ø¨Ø¹Ø©.', { details: { locked: true } })
   const now = Date.now()
   if (local.getStore().lastActivity && now - local.getStore().lastActivity > local.getStore().lockMinutes * 60000) {
     local.getStore().locked = true
-    fail('AUTH_REQUIRED', 'انتهت مدة الخمول. أدخل كلمة المرور للمتابعة.', { details: { locked: true } })
+    fail('AUTH_REQUIRED', 'Ø§Ù†ØªÙ‡Øª Ù…Ø¯Ø© Ø§Ù„Ø®Ù…ÙˆÙ„. Ø£Ø¯Ø®Ù„ ÙƒÙ„Ù…Ø© Ø§Ù„Ù…Ø±ÙˆØ± Ù„Ù„Ù…ØªØ§Ø¨Ø¹Ø©.', { details: { locked: true } })
   }
   // Permissions are reloaded from the database on every request, so role
   // changes and deactivation apply to open sessions immediately.
   const actor = await host.app.auth.loadActor(local.getStore().userId)
-  if (!actor) { clearSession(); fail('AUTH_REQUIRED', 'الحساب غير متاح. سجّل الدخول من جديد.') }
+  if (!actor) { clearSession(); fail('AUTH_REQUIRED', 'Ø§Ù„Ø­Ø³Ø§Ø¨ ØºÙŠØ± Ù…ØªØ§Ø­. Ø³Ø¬Ù‘Ù„ Ø§Ù„Ø¯Ø®ÙˆÙ„ Ù…Ù† Ø¬Ø¯ÙŠØ¯.') }
   local.getStore().lastActivity = now
   local.getStore().username = actor.username
   return actor
 }
 
 function requirePasswordRule(password) {
-  if (typeof password !== 'string' || !password) fail('INVALID_INPUT', 'أدخل كلمة المرور', { field: 'password' })
+  if (typeof password !== 'string' || !password) fail('INVALID_INPUT', 'Ø£Ø¯Ø®Ù„ ÙƒÙ„Ù…Ø© Ø§Ù„Ù…Ø±ÙˆØ±', { field: 'password' })
 }
 
 // ---------------------------------------------------------------------------
@@ -259,10 +260,10 @@ channel('auth:lock', {}, async () => { if (local.getStore().userId) local.getSto
 // user and throttles repeated wrong attempts.
 channel('auth:unlock', { public: true }, async ({ input }) => {
   requirePasswordRule(input.password)
-  if (!local.getStore().userId) fail('AUTH_REQUIRED', 'لا توجد جلسة مقفلة. سجّل الدخول من جديد.')
+  if (!local.getStore().userId) fail('AUTH_REQUIRED', 'Ù„Ø§ ØªÙˆØ¬Ø¯ Ø¬Ù„Ø³Ø© Ù…Ù‚ÙÙ„Ø©. Ø³Ø¬Ù‘Ù„ Ø§Ù„Ø¯Ø®ÙˆÙ„ Ù…Ù† Ø¬Ø¯ÙŠØ¯.')
   if (local.getStore().unlockBlockedUntil && Date.now() < local.getStore().unlockBlockedUntil) {
     const minutes = Math.max(1, Math.ceil((local.getStore().unlockBlockedUntil - Date.now()) / 60000))
-    fail('AUTH_LOCKED', `تم إيقاف محاولة فتح القفل مؤقتاً. أعد المحاولة بعد ${minutes} دقيقة.`, { retryable: true })
+    fail('AUTH_LOCKED', `ØªÙ… Ø¥ÙŠÙ‚Ø§Ù Ù…Ø­Ø§ÙˆÙ„Ø© ÙØªØ­ Ø§Ù„Ù‚ÙÙ„ Ù…Ø¤Ù‚ØªØ§Ù‹. Ø£Ø¹Ø¯ Ø§Ù„Ù…Ø­Ø§ÙˆÙ„Ø© Ø¨Ø¹Ø¯ ${minutes} Ø¯Ù‚ÙŠÙ‚Ø©.`, { retryable: true })
   }
   try {
     await host.app.auth.verifyPasswordForUser(local.getStore().userId, String(input.password))
@@ -306,11 +307,11 @@ channel('settings:set-karat-active', { mutates: true }, async ({ input, actor })
 
 const wordTypes=['all','inventory','sales','suppliers','scrap','stocktakes','operations']
 channel('settings:word-templates',{},async({actor})=>{
- if(!can(actor,'identity.manage'))fail('FORBIDDEN','للمالك فقط')
+ if(!can(actor,'identity.manage'))fail('FORBIDDEN','Ù„Ù„Ù…Ø§Ù„Ùƒ ÙÙ‚Ø·')
  return host.db.read(async q=>Object.fromEntries(await Promise.all(wordTypes.map(async type=>[type,await getSetting(q,'word_name_'+type,'')]))))
 })
 channel('settings:word-save',{mutates:true},async({actor,input})=>{
- if(!can(actor,'identity.manage')||!wordTypes.includes(input.type))fail('FORBIDDEN','غير متاح')
+ if(!can(actor,'identity.manage')||!wordTypes.includes(input.type))fail('FORBIDDEN','ØºÙŠØ± Ù…ØªØ§Ø­')
  if(!input.remove)await require('../infrastructure/word.cjs').open(decodeUpload(input,'.docx'))
  await host.db.tx(async q=>{
    await setSetting(q,'word_template_'+input.type,input.remove?'':input.base64)
@@ -325,18 +326,18 @@ channel('reports:daily-close', { mutates: true }, async ({ input, actor }) => ho
 channel('reports:closings', {}, async ({ actor }) => host.app.reports.closings(actor))
 channel('reports:export', {}, async ({ input, actor }) => exportReport(actor, input || {}))
 channel('reports:template', {}, async ({ input, actor }) => {
-  if (!can(actor, 'identity.manage')) fail('FORBIDDEN', 'للمالك فقط')
+  if (!can(actor, 'identity.manage')) fail('FORBIDDEN', 'Ù„Ù„Ù…Ø§Ù„Ùƒ ÙÙ‚Ø·')
   const key = String((input || {}).key || '')
-  if (!reportDesignKeys.includes(key)) fail('INVALID_INPUT', 'نوع تقرير غير معروف', { field: 'key' })
+  if (!reportDesignKeys.includes(key)) fail('INVALID_INPUT', 'Ù†ÙˆØ¹ ØªÙ‚Ø±ÙŠØ± ØºÙŠØ± Ù…Ø¹Ø±ÙˆÙ', { field: 'key' })
   const raw = await host.db.read(async q => getSetting(q, 'report_tpl_' + key, ''))
   let spec = null
   try { spec = raw ? JSON.parse(raw) : null } catch { spec = null }
   return { key, label: reportDesignLabel(key), spec }
 })
 channel('reports:save-template', { mutates: true }, async ({ input, actor }) => {
-  if (!can(actor, 'identity.manage')) fail('FORBIDDEN', 'للمالك فقط')
+  if (!can(actor, 'identity.manage')) fail('FORBIDDEN', 'Ù„Ù„Ù…Ø§Ù„Ùƒ ÙÙ‚Ø·')
   const key = String((input || {}).key || '')
-  if (!reportDesignKeys.includes(key)) fail('INVALID_INPUT', 'نوع تقرير غير معروف', { field: 'key' })
+  if (!reportDesignKeys.includes(key)) fail('INVALID_INPUT', 'Ù†ÙˆØ¹ ØªÙ‚Ø±ÙŠØ± ØºÙŠØ± Ù…Ø¹Ø±ÙˆÙ', { field: 'key' })
   if (!(input || {}).remove) normalizeReportSpec(input.spec || {})
   return host.db.tx(async q => {
     if ((input || {}).remove) {
@@ -349,12 +350,12 @@ channel('reports:save-template', { mutates: true }, async ({ input, actor }) => 
   })
 })
 channel('reports:template-preview', {}, async ({ input, actor }) => {
-  if (!can(actor, 'identity.manage')) fail('FORBIDDEN', 'للمالك فقط')
+  if (!can(actor, 'identity.manage')) fail('FORBIDDEN', 'Ù„Ù„Ù…Ø§Ù„Ùƒ ÙÙ‚Ø·')
   const payload = input || {}
   const key = String(payload.key || '')
-  if (!reportDesignKeys.includes(key)) fail('INVALID_INPUT', 'نوع تقرير غير معروف', { field: 'key' })
+  if (!reportDesignKeys.includes(key)) fail('INVALID_INPUT', 'Ù†ÙˆØ¹ ØªÙ‚Ø±ÙŠØ± ØºÙŠØ± Ù…Ø¹Ø±ÙˆÙ', { field: 'key' })
   const report = await host.app.reports.generate(actor, { report: key, ...(payload.filters || {}) })
-  const identity = await host.db.read(async q => ({ shopName: await getSetting(q, 'shop_name', 'محل الصياغة'), logoDataUrl: await getSetting(q, 'logo_data_url', '') }))
+  const identity = await host.db.read(async q => ({ shopName: await getSetting(q, 'shop_name', 'Ù…Ø­Ù„ Ø§Ù„ØµÙŠØ§ØºØ©'), logoDataUrl: await getSetting(q, 'logo_data_url', '') }))
   const spec = normalizeReportSpec(payload.spec || {})
   const html = reportHtml(report, { ...identity, generatedAt: new Date().toISOString() }, spec)
   return { html, paper: spec.paper, orientation: spec.orientation, label: reportDesignLabel(key) }
@@ -429,21 +430,21 @@ channel('access:overview', {}, async ({ actor }) => {
  return {...data,phoneOrigin:phones.origin,phoneNetwork:actor.roleCodes.includes('owner')?phones.network?.status():undefined}
 })
 channel('access:phone', {}, async ({actor,input})=>{
- if(!actor.roleCodes.includes('owner')||!actor.permissions.includes('access.manage'))fail('FORBIDDEN','الربط للمالك فقط')
+ if(!actor.roleCodes.includes('owner')||!actor.permissions.includes('access.manage'))fail('FORBIDDEN','Ø§Ù„Ø±Ø¨Ø· Ù„Ù„Ù…Ø§Ù„Ùƒ ÙÙ‚Ø·')
  if(phones.network&&['trust','disable','refresh'].includes(input.action)){
    return phones.network.refresh(input.action,input.networkId)
  }
  if(phones.network&&input.action==='certificate'){
    const base64=phones.network.publicCA()
-   if(!base64)fail('INVALID_INPUT','خدمة الهاتف متوقفة')
+   if(!base64)fail('INVALID_INPUT','Ø®Ø¯Ù…Ø© Ø§Ù„Ù‡Ø§ØªÙ Ù…ØªÙˆÙ‚ÙØ©')
    return {download:base64,filePath:'Siyagha-CA.crt'}
  }
  const id=String(input.userId||'')
  if(input.action==='revoke'){phones.revoke(id);return true}
  const user=await host.app.auth.loadActor(id)
- if(!isSeller(user))fail('FORBIDDEN','اختر حساب بائع فعّالًا بصلاحيات البيع فقط')
+ if(!isSeller(user))fail('FORBIDDEN','Ø§Ø®ØªØ± Ø­Ø³Ø§Ø¨ Ø¨Ø§Ø¦Ø¹ ÙØ¹Ù‘Ø§Ù„Ù‹Ø§ Ø¨ØµÙ„Ø§Ø­ÙŠØ§Øª Ø§Ù„Ø¨ÙŠØ¹ ÙÙ‚Ø·')
  if(input.action==='status')return phones.status(id)
- if(input.action!=='invite')fail('INVALID_INPUT','إجراء غير معروف')
+ if(input.action!=='invite')fail('INVALID_INPUT','Ø¥Ø¬Ø±Ø§Ø¡ ØºÙŠØ± Ù…Ø¹Ø±ÙˆÙ')
  return phones.invite(id,user.username)
 })
 channel('access:create-user', { mutates: true }, async ({ input, actor }) => host.app.access.createUser(actor, input || {}))
@@ -481,15 +482,15 @@ channel('backup:verify', {}, async ({ input, actor }) => {
   return host.app.backup.verify(actor, { file, secret: String(input.secret || '') })
 })
 channel('backup:pick-file', {public:true}, async ({input}) => pickBackupFile(input))
-channel('backup:choose-dir', {}, async () => pickDirectory('اختر مجلد الحفظ'))
+channel('backup:choose-dir', {}, async () => pickDirectory('Ø§Ø®ØªØ± Ù…Ø¬Ù„Ø¯ Ø§Ù„Ø­ÙØ¸'))
 channel('backup:set-external-dir', {}, async ({ actor }) => setExternalDir(actor))
 channel('backup:clear-external-dir', {}, async ({ actor }) => {
-  if (!can(actor, 'backup.manage')) fail('FORBIDDEN', 'هذا الإجراء متاح للمالك فقط')
+  if (!can(actor, 'backup.manage')) fail('FORBIDDEN', 'Ù‡Ø°Ø§ Ø§Ù„Ø¥Ø¬Ø±Ø§Ø¡ Ù…ØªØ§Ø­ Ù„Ù„Ù…Ø§Ù„Ùƒ ÙÙ‚Ø·')
   await host.db.tx(q => setSetting(q, 'backup_external_dir', ''))
   return { externalDir: null }
 })
 channel('backup:reveal-secret', {}, async ({ input, actor }) => {
-  if (!can(actor, 'backup.manage')) fail('FORBIDDEN', 'هذا الإجراء متاح للمالك فقط')
+  if (!can(actor, 'backup.manage')) fail('FORBIDDEN', 'Ù‡Ø°Ø§ Ø§Ù„Ø¥Ø¬Ø±Ø§Ø¡ Ù…ØªØ§Ø­ Ù„Ù„Ù…Ø§Ù„Ùƒ ÙÙ‚Ø·')
   await host.app.access.requireReauth(actor, input.reauthPassword)
   return { secret: await recoverySecret() }
 })
@@ -510,14 +511,14 @@ function rememberToken(kind, value) {
 
 function resolveToken(token, kind) {
   const entry = local.getStore().tokens.get(String(token || ''))
-  if (!entry || entry.kind !== kind) fail('INVALID_INPUT', 'انتهت صلاحية الاختيار. أعد اختيار الملف أو المجلد.', { field: 'token' })
+  if (!entry || entry.kind !== kind) fail('INVALID_INPUT', 'Ø§Ù†ØªÙ‡Øª ØµÙ„Ø§Ø­ÙŠØ© Ø§Ù„Ø§Ø®ØªÙŠØ§Ø±. Ø£Ø¹Ø¯ Ø§Ø®ØªÙŠØ§Ø± Ø§Ù„Ù…Ù„Ù Ø£Ùˆ Ø§Ù„Ù…Ø¬Ù„Ø¯.', { field: 'token' })
   return entry.value
 }
 
 
 async function pickBackupFile(input) {
   const status=await host.app.auth.status()
-  if(!status.setupRequired && !can(await requireActor(),'backup.manage'))fail('FORBIDDEN','هذا الإجراء متاح للمالك فقط')
+  if(!status.setupRequired && !can(await requireActor(),'backup.manage'))fail('FORBIDDEN','Ù‡Ø°Ø§ Ø§Ù„Ø¥Ø¬Ø±Ø§Ø¡ Ù…ØªØ§Ø­ Ù„Ù„Ù…Ø§Ù„Ùƒ ÙÙ‚Ø·')
   const dir=path.join(rootDir,'imports')
   fs.mkdirSync(dir,{recursive:true})
   const file=path.join(dir,randomUUID()+'.sgbak')
@@ -525,14 +526,21 @@ async function pickBackupFile(input) {
   return {token:rememberToken('backup',file),fileName:path.basename(input.name),canceled:false}
 }
 async function pickDirectory(){
-  if(!can(await requireActor(),'backup.manage'))fail('FORBIDDEN','هذا الإجراء متاح للمالك فقط')
+  if(!can(await requireActor(),'backup.manage'))fail('FORBIDDEN','Ù‡Ø°Ø§ Ø§Ù„Ø¥Ø¬Ø±Ø§Ø¡ Ù…ØªØ§Ø­ Ù„Ù„Ù…Ø§Ù„Ùƒ ÙÙ‚Ø·')
+  // Linux sandbox: no folder picker, remember a fixed directory inside the
+  // data dir so the external-backup flow stays usable headless.
+  if(process.platform!=='win32'){
+    const dir=path.join(rootDir,'external-backups')
+    fs.mkdirSync(dir,{recursive:true})
+    return {canceled:false,token:rememberToken('dir',dir),dirName:path.basename(dir)}
+  }
   const dir=powershell("Add-Type -AssemblyName System.Windows.Forms; $d=New-Object Windows.Forms.FolderBrowserDialog; if($d.ShowDialog() -eq 'OK'){$d.SelectedPath}")
   if(!dir)return {canceled:true}
   return {canceled:false,token:rememberToken('dir',dir),dirName:path.basename(dir)}
 }
 async function setExternalDir(actor) {
-  if (!can(actor, 'backup.manage')) fail('FORBIDDEN', 'هذا الإجراء متاح للمالك فقط')
-  const picked = await pickDirectory('اختر مجلد النسخ الخارجي (وسيط يُفصل بعد النسخ)')
+  if (!can(actor, 'backup.manage')) fail('FORBIDDEN', 'Ù‡Ø°Ø§ Ø§Ù„Ø¥Ø¬Ø±Ø§Ø¡ Ù…ØªØ§Ø­ Ù„Ù„Ù…Ø§Ù„Ùƒ ÙÙ‚Ø·')
+  const picked = await pickDirectory('Ø§Ø®ØªØ± Ù…Ø¬Ù„Ø¯ Ø§Ù„Ù†Ø³Ø® Ø§Ù„Ø®Ø§Ø±Ø¬ÙŠ (ÙˆØ³ÙŠØ· ÙŠÙÙØµÙ„ Ø¨Ø¹Ø¯ Ø§Ù„Ù†Ø³Ø®)')
   if (picked.canceled) return { canceled: true }
   const dir = resolveToken(picked.token, 'dir')
   await host.db.tx(q => setSetting(q, 'backup_external_dir', dir))
@@ -545,7 +553,7 @@ async function setExternalDir(actor) {
 }
 
 async function autoStatus(actor) {
-  if (!can(actor, 'backup.manage')) fail('FORBIDDEN', 'هذا الإجراء متاح للمالك فقط')
+  if (!can(actor, 'backup.manage')) fail('FORBIDDEN', 'Ù‡Ø°Ø§ Ø§Ù„Ø¥Ø¬Ø±Ø§Ø¡ Ù…ØªØ§Ø­ Ù„Ù„Ù…Ø§Ù„Ùƒ ÙÙ‚Ø·')
   return host.db.read(async q => {
     const dir = await getSetting(q, 'backup_external_dir', '')
     const local = await q.get("SELECT backup_id, created_at, status, path, digest FROM backup_history WHERE scope = 'LOCAL' AND status = 'VERIFIED' ORDER BY created_at DESC, rowid DESC LIMIT 1")
@@ -562,22 +570,22 @@ async function autoStatus(actor) {
 }
 
 async function createBackupFromUi(actor, input) {
-  if (!can(actor, 'backup.manage')) fail('FORBIDDEN', 'هذا الإجراء متاح للمالك فقط')
+  if (!can(actor, 'backup.manage')) fail('FORBIDDEN', 'Ù‡Ø°Ø§ Ø§Ù„Ø¥Ø¬Ø© Ù…ØªØ§Ø­ Ù„Ù„Ù…Ø§Ù„Ùƒ ÙÙ‚Ø·')
   const requestedScope = ['LOCAL', 'EXTERNAL', 'MANUAL'].includes(input.scope) ? input.scope : 'LOCAL'
   let directory = null
   if (input.dirToken) directory = resolveToken(input.dirToken, 'dir')
   if (input.pickDirectory) {
-    const picked = await pickDirectory('اختر مجلد حفظ النسخة الاحتياطية')
+    const picked = await pickDirectory('Ø§Ø®ØªØ± Ù…Ø¬Ù„Ø¯ Ø­ÙØ¸ Ø§Ù„Ù†Ø³Ø®Ø© Ø§Ù„Ø§Ø­ØªÙŠØ§Ø·ÙŠØ©')
     if (picked.canceled) return { canceled: true }
     directory = resolveToken(picked.token, 'dir')
   }
   if (requestedScope === 'EXTERNAL' && !directory) directory = await host.db.read(q => getSetting(q, 'backup_external_dir', ''))
   if (requestedScope === 'LOCAL') directory = host.app.ctx.localBackupDir
-  if (requestedScope === 'EXTERNAL' && !directory) fail('INVALID_INPUT', 'حدّد مجلد النسخ الخارجي أولاً', { field: 'directory' })
-  if (requestedScope === 'MANUAL' && !directory) fail('INVALID_INPUT', 'اختر مجلد الحفظ', { field: 'directory' })
+  if (requestedScope === 'EXTERNAL' && !directory) fail('INVALID_INPUT', 'Ø­Ø¯Ù‘Ø¯ Ù…Ø¬Ù„Ø¯ Ø§Ù„Ù†Ø³Ø® Ø§Ù„Ø®Ø§Ø±Ø¬ÙŠ Ø£ÙˆÙ„Ø§Ù‹', { field: 'directory' })
+  if (requestedScope === 'MANUAL' && !directory) fail('INVALID_INPUT', 'Ø§Ø®ØªØ± Ù…Ø¬Ù„Ø¯ Ø§Ù„Ø­ÙØ¸', { field: 'directory' })
   const secret = input.useRecovery ? await recoverySecret() : String(input.secret || '')
-  if (!input.useRecovery && secret.length < 8) fail('INVALID_INPUT', 'سر الاسترداد يجب أن يكون 8 محارف على الأقل', { field: 'secret' })
-  const result = await host.app.backup.create(actor, { scope: requestedScope, secret, directory, reason: input.reason || 'نسخة يدوية من شاشة الحماية' })
+  if (!input.useRecovery && secret.length < 8) fail('INVALID_INPUT', 'Ø³Ø± Ø§Ù„Ø§Ø³ØªØ±Ø¯Ø§Ø¯ ÙŠØ¬Ø¨ Ø£Ù† ÙŠÙƒÙˆÙ† 8 Ù…Ø­Ø§Ø±Ù Ø¹Ù„Ù‰ Ø§Ù„Ø£Ù‚Ù„', { field: 'secret' })
+  const result = await host.app.backup.create(actor, { scope: requestedScope, secret, directory, reason: input.reason || 'Ù†Ø³Ø®Ø© ÙŠØ¯ÙˆÙŠØ© Ù…Ù† Ø´Ø§Ø´Ø© Ø§Ù„Ø­Ù…Ø§ÙŠØ©' })
   return { canceled: false, ...result }
 }
 
@@ -590,7 +598,7 @@ function publicHeader(header) {
 
 async function initialVerifyBackup(input) {
   const status = await host.app.auth.status()
-  if (!status.setupRequired) fail('FORBIDDEN', 'الاستعادة قبل الدخول متاحة فقط عند الإعداد الأول. سجّل الدخول ثم استعد من شاشة الحماية.')
+  if (!status.setupRequired) fail('FORBIDDEN', 'Ø§Ù„Ø§Ø³ØªØ¹Ø§Ø¯Ø© Ù‚Ø¨Ù„ Ø§Ù„Ø¯Ø®ÙˆÙ„ Ù…ØªØ§Ø­Ø© ÙÙ‚Ø· Ø¹Ù†Ø¯ Ø§Ù„Ø¥Ø¹Ø¯Ø§Ø¯ Ø§Ù„Ø£ÙˆÙ„. Ø³Ø¬Ù‘Ù„ Ø§Ù„Ø¯Ø®ÙˆÙ„ Ø«Ù… Ø§Ø³ØªØ¹Ø¯ Ù…Ù† Ø´Ø§Ø´Ø© Ø§Ù„Ø­Ù…Ø§ÙŠØ©.')
   const file = resolveToken(input.token, 'backup')
   const result = await inspectBackupFile({ file, secret: String(input.secret || '') })
   return { valid: true, header: publicHeader(result.header), summary: result.summary }
@@ -598,15 +606,15 @@ async function initialVerifyBackup(input) {
 
 async function initialRestoreBackup(input) {
   const status = await host.app.auth.status()
-  if (!status.setupRequired) fail('FORBIDDEN', 'الاستعادة قبل الدخول متاحة فقط عند الإعداد الأول. سجّل الدخول ثم استعد من شاشة الحماية.')
+  if (!status.setupRequired) fail('FORBIDDEN', 'Ø§Ù„Ø§Ø³ØªØ¹Ø§Ø¯Ø© Ù‚Ø¨Ù„ Ø§Ù„Ø¯Ø®ÙˆÙ„ Ù…ØªØ§Ø­Ø© ÙÙ‚Ø· Ø¹Ù†Ø¯ Ø§Ù„Ø¥Ø¹Ø¯Ø§Ø¯ Ø§Ù„Ø£ÙˆÙ„. Ø³Ø¬Ù‘Ù„ Ø§Ù„Ø¯Ø®ÙˆÙ„ Ø«Ù… Ø§Ø³ØªØ¹Ø¯ Ù…Ù† Ø´Ø§Ø´Ø© Ø§Ù„Ø­Ù…Ø§ÙŠØ©.')
   const file = resolveToken(input.token, 'backup')
   const secret = String(input.secret || '')
   const result = await inspectBackupFile({ file, secret })
-  if (input.confirmText !== 'استعادة') fail('INVALID_INPUT', 'اكتب كلمة «استعادة» لتأكيد الاستبدال', { field: 'confirmText' })
+  if (input.confirmText !== 'Ø§Ø³ØªØ¹Ø§Ø¯Ø©') fail('INVALID_INPUT', 'Ø§ÙƒØªØ¨ ÙƒÙ„Ù…Ø© Â«Ø§Ø³ØªØ¹Ø§Ø¯Ø©Â» Ù„ØªØ£ÙƒÙŠØ¯ Ø§Ù„Ø§Ø³ØªØ¨Ø¯Ø§Ù„', { field: 'confirmText' })
   return swapRestoredDatabase({ file, secret, header: publicHeader(result.header), summary: result.summary, actorId: null })
 }
 
-// Shared extract → safety copy → atomic swap → reopen → sanity check → rollback path.
+// Shared extract â†’ safety copy â†’ atomic swap â†’ reopen â†’ sanity check â†’ rollback path.
 async function swapRestoredDatabase({ file, secret, header, summary, actorId }) {
   const dbPath = host.dbPath
   const dbKey = host.dbKey
@@ -636,7 +644,7 @@ async function swapRestoredDatabase({ file, secret, header, summary, actorId }) 
       try { fs.rmSync(dbPath, { force: true }) } catch { /* ignore */ }
       fs.renameSync(dbPath + '.previous', dbPath)
       await openHost()
-      throw new AppError('BACKUP_INVALID', 'فشل التحقق بعد الاستعادة؛ أُعيدت قاعدة البيانات السابقة.')
+      throw new AppError('BACKUP_INVALID', 'ÙØ´Ù„ Ø§Ù„ØªØ­Ù‚Ù‚ Ø¨Ø¹Ø¯ Ø§Ù„Ø§Ø³ØªØ¹Ø§Ø¯Ø©Ø› Ø£ÙØ¹ÙŠØ¯Øª Ù‚Ø§Ø¹Ø¯Ø© Ø§Ù„Ø¨ÙŠØ§Ù†Ø§Øª Ø§Ù„Ø³Ø§Ø¨Ù‚Ø©.')
     }
     fs.rmSync(dbPath + '.previous', { force: true })
     oldMoved = false
@@ -655,22 +663,22 @@ async function swapRestoredDatabase({ file, secret, header, summary, actorId }) 
     try { fs.rmSync(restoreStage, { force: true }) } catch { /* ignore */ }
     if (!host) await openHost().catch(() => {})
     if (error instanceof AppError) throw error
-    throw new AppError('IO_ERROR', 'تعذّرت الاستعادة: ' + (error.message || 'خطأ غير متوقع'), { cause: error })
+    throw new AppError('IO_ERROR', 'ØªØ¹Ø°Ù‘Ø±Øª Ø§Ù„Ø§Ø³ØªØ¹Ø§Ø¯Ø©: ' + (error.message || 'Ø®Ø·Ø£ ØºÙŠØ± Ù…ØªÙˆÙ‚Ø¹'), { cause: error })
   }
 }
 
 async function restoreFromBackup(actor, input) {
-  if (!can(actor, 'backup.manage')) fail('FORBIDDEN', 'هذا الإجراء متاح للمالك فقط')
+  if (!can(actor, 'backup.manage')) fail('FORBIDDEN', 'Ù‡Ø°Ø§ Ø§Ù„Ø¥Ø¬Ø±Ø§Ø¡ Ù…ØªØ§Ø­ Ù„Ù„Ù…Ø§Ù„Ùƒ ÙÙ‚Ø·')
   const file = resolveToken(input.token, 'backup')
   const secret = String(input.secret || '')
   // Verify the package and re-authenticate before touching the live database.
   const preview = await host.app.backup.restorePreview(actor, { file, secret, reauthPassword: input.reauthPassword })
-  if (input.confirmText !== 'استعادة') fail('INVALID_INPUT', 'اكتب كلمة «استعادة» لتأكيد الاستبدال', { field: 'confirmText' })
+  if (input.confirmText !== 'Ø§Ø³ØªØ¹Ø§Ø¯Ø©') fail('INVALID_INPUT', 'Ø§ÙƒØªØ¨ ÙƒÙ„Ù…Ø© Â«Ø§Ø³ØªØ¹Ø§Ø¯Ø©Â» Ù„ØªØ£ÙƒÙŠØ¯ Ø§Ù„Ø§Ø³ØªØ¨Ø¯Ø§Ù„', { field: 'confirmText' })
   return swapRestoredDatabase({ file, secret, header: preview.header, summary: preview.summary, actorId: actor.id })
 }
 
 // ---------------------------------------------------------------------------
-// Report export (CSV / XLSX / PDF) — dialog and files live only in main
+// Report export (CSV / XLSX / PDF) â€” dialog and files live only in main
 // ---------------------------------------------------------------------------
 
 async function exportReport(actor, input) {
@@ -679,12 +687,12 @@ async function exportReport(actor, input) {
   // debts, so it exports for them too; every other report stays owner-only.
   const isStatement = reportType === 'supplierStatement'
   if (!can(actor, 'reports.export') && !(isStatement && can(actor, 'suppliers.view'))) {
-    fail('FORBIDDEN', isStatement ? 'تصدير كشف الحساب متاح لمن يملك صلاحية عرض ديون الموردين' : 'تصدير التقارير متاح للمالك فقط')
+    fail('FORBIDDEN', isStatement ? 'ØªØµØ¯ÙŠØ± ÙƒØ´Ù Ø§Ù„Ø­Ø³Ø§Ø¨ Ù…ØªØ§Ø­ Ù„Ù…Ù† ÙŠÙ…Ù„Ùƒ ØµÙ„Ø§Ø­ÙŠØ© Ø¹Ø±Ø¶ Ø¯ÙŠÙˆÙ† Ø§Ù„Ù…ÙˆØ±Ø¯ÙŠÙ†' : 'ØªØµØ¯ÙŠØ± Ø§Ù„ØªÙ‚Ø§Ø±ÙŠØ± Ù…ØªØ§Ø­ Ù„Ù„Ù…Ø§Ù„Ùƒ ÙÙ‚Ø·')
   }
   const report = await host.app.reports.generate(actor, input)
   const format = ['docx','csv', 'xlsx', 'pdf'].includes(input.format) ? input.format : 'xlsx'
   const dateLabel = report.meta && report.meta.businessDate ? report.meta.businessDate : host.app.ctx.date()
-  const baseName = report.fileBase || `تقرير-${report.type}-${dateLabel}`
+  const baseName = report.fileBase || `ØªÙ‚Ø±ÙŠØ±-${report.type}-${dateLabel}`
 
   const filePath=baseName+'.'+format
   let content
@@ -698,7 +706,7 @@ async function exportReport(actor, input) {
   } else if (format === 'xlsx') {
     content=await xlsxBuffer(report)
   } else {
-    const identity = await host.db.read(async q => ({ shopName: await getSetting(q, 'shop_name', 'محل الصياغة'), logoDataUrl: await getSetting(q, 'logo_data_url', ''), savedSpec: await getSetting(q, 'report_tpl_' + report.type, '') }))
+    const identity = await host.db.read(async q => ({ shopName: await getSetting(q, 'shop_name', 'Ù…Ø­Ù„ Ø§Ù„ØµÙŠØ§ØºØ©'), logoDataUrl: await getSetting(q, 'logo_data_url', ''), savedSpec: await getSetting(q, 'report_tpl_' + report.type, '') }))
     let savedSpec = null
     try { savedSpec = identity.savedSpec ? JSON.parse(identity.savedSpec) : null } catch { savedSpec = null }
     const html = pdfHtml(report, { generatedAt: new Date().toISOString(), shopName: identity.shopName, logoDataUrl: identity.logoDataUrl }, savedSpec ? normalizeReportSpec(savedSpec) : null)
@@ -708,11 +716,11 @@ async function exportReport(actor, input) {
   return {filePath,download:Buffer.from(content).toString('base64'),format,rows:exportRows(report).length}
 }
 function decodeUpload(input,ext){
- if(typeof input.name!=='string'||!input.name.toLowerCase().endsWith(ext)||typeof input.base64!=='string'||!input.base64)fail('INVALID_INPUT','ملف غير صالح')
+ if(typeof input.name!=='string'||!input.name.toLowerCase().endsWith(ext)||typeof input.base64!=='string'||!input.base64)fail('INVALID_INPUT','Ù…Ù„Ù ØºÙŠØ± ØµØ§Ù„Ø­')
  return Buffer.from(input.base64,'base64')
 }
 async function pickImport(input,actor){
- if(!can(actor,'receipt.create'))fail('FORBIDDEN','لا تملك صلاحية الاستيراد')
+ if(!can(actor,'receipt.create'))fail('FORBIDDEN','Ù„Ø§ ØªÙ…Ù„Ùƒ ØµÙ„Ø§Ø­ÙŠØ© Ø§Ù„Ø§Ø³ØªÙŠØ±Ø§Ø¯')
  const file=path.basename(String(input.name||''))
   try {
     const karatRows = await host.db.read(q => q.all('SELECT karat FROM karats WHERE active = 1 ORDER BY sort_order, karat'))
@@ -720,7 +728,7 @@ async function pickImport(input,actor){
     if (!activeKarats.length) activeKarats.push(21, 24)
     const book = new ExcelJS.Workbook()
     await book.xlsx.load(decodeUpload(input,'.xlsx'))
-    if (!book.worksheets.length) fail('INVALID_INPUT', 'الملف لا يحتوي أوراق عمل')
+    if (!book.worksheets.length) fail('INVALID_INPUT', 'Ø§Ù„Ù…Ù„Ù Ù„Ø§ ÙŠØ­ØªÙˆÙŠ Ø£ÙˆØ±Ø§Ù‚ Ø¹Ù…Ù„')
     const sheet = book.worksheets[0]
     const rows = []
     const errors = []
@@ -729,11 +737,11 @@ async function pickImport(input,actor){
       const values = Array.isArray(row.values) ? row.values.slice(1) : []
       if (values.every(v => v === null || v === undefined || v === '')) return
       const first = String(values[0] ?? '').trim()
-      if (!headerSeen && rowNo === 1 && /باركود|barcode|رمز/i.test(first + ' ' + String(values[1] ?? ''))) { headerSeen = true; return }
+      if (!headerSeen && rowNo === 1 && /Ø¨Ø§Ø±ÙƒÙˆØ¯|barcode|Ø±Ù…Ø²/i.test(first + ' ' + String(values[1] ?? ''))) { headerSeen = true; return }
       const cellText = v => {
         if (v === null || v === undefined) return ''
         if (typeof v === 'number') return String(Math.round(v * 1e6) / 1e6)
-        if (typeof v === 'object') fail('INVALID_INPUT','استخدم قيماً مباشرة دون صيغ')
+        if (typeof v === 'object') fail('INVALID_INPUT','Ø§Ø³ØªØ®Ø¯Ù… Ù‚ÙŠÙ…Ø§Ù‹ Ù…Ø¨Ø§Ø´Ø±Ø© Ø¯ÙˆÙ† ØµÙŠØº')
         return String(v).trim()
       }
       const barcode = cellText(values[0]).replace(/^'/, '')
@@ -742,24 +750,24 @@ async function pickImport(input,actor){
       const otherText = cellText(values[3]) || '0'
       const karat = Number(karatText)
       const problems = []
-      if (!grossText) problems.push('الوزن الإجمالي مفقود')
-      if (!activeKarats.includes(karat)) problems.push('العيار ' + (karat || karatText) + ' غير مفعّل في إعدادات العيارات')
-      if (barcode && !/^[A-Za-z0-9._-]{1,48}$/.test(barcode)) problems.push('الباركود الخارجي يحتوي محارف غير مسموحة')
-      if (problems.length) errors.push({ rowNo, message: problems.join('؛ '), raw: [barcode, karatText, grossText, otherText] })
+      if (!grossText) problems.push('Ø§Ù„ÙˆØ²Ù† Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ù…ÙÙ‚ÙˆØ¯')
+      if (!activeKarats.includes(karat)) problems.push('Ø§Ù„Ø¹ÙŠØ§Ø± ' + (karat || karatText) + ' ØºÙŠØ± Ù…ÙØ¹Ù‘Ù„ ÙÙŠ Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª Ø§Ù„Ø¹ÙŠØ§Ø±Ø§Øª')
+      if (barcode && !/^[A-Za-z0-9._-]{1,48}$/.test(barcode)) problems.push('Ø§Ù„Ø¨Ø§Ø±ÙƒÙˆØ¯ Ø§Ù„Ø®Ø§Ø±Ø¬ÙŠ ÙŠØ­ØªÙˆÙŠ Ù…Ø­Ø§Ø±Ù ØºÙŠØ± Ù…Ø³Ù…ÙˆØ­Ø©')
+      if (problems.length) errors.push({ rowNo, message: problems.join('Ø› '), raw: [barcode, karatText, grossText, otherText] })
       else rows.push({ rowNo, externalBarcode: barcode || null, karat, grossText, otherText })
     })
-    if (!rows.length && !errors.length) fail('INVALID_INPUT', 'الملف فارغ')
+    if (!rows.length && !errors.length) fail('INVALID_INPUT', 'Ø§Ù„Ù…Ù„Ù ÙØ§Ø±Øº')
     return { canceled: false, fileName: path.basename(file), rows, errors: errors.slice(0, 100) }
   } catch (error) {
     if (error instanceof AppError) throw error
-    throw new AppError('INVALID_INPUT', 'تعذّرت قراءة ملف Excel. تأكد أن الأعمدة: الباركود، العيار، الإجمالي (غ)، غير الذهب (غ).', { cause: error })
+    throw new AppError('INVALID_INPUT', 'ØªØ¹Ø°Ù‘Ø±Øª Ù‚Ø±Ø§Ø¡Ø© Ù…Ù„Ù Excel. ØªØ£ÙƒØ¯ Ø£Ù† Ø§Ù„Ø£Ø¹Ù…Ø¯Ø©: Ø§Ù„Ø¨Ø§Ø±ÙƒÙˆØ¯ØŒ Ø§Ù„Ø¹ÙŠØ§Ø±ØŒ Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ (Øº)ØŒ ØºÙŠØ± Ø§Ù„Ø°Ù‡Ø¨ (Øº).', { cause: error })
   }
 }
 
 async function printBatch(actor,batchId){
  const {jobs}=await host.app.labels.getBatch(actor,{batchId})
- if(!jobs?.length)fail('INVALID_INPUT','لا توجد ملصقات في المهمة')
- return {printHtml:labelsHtml(jobs),printed:false,preview:true,batchId,message:'فُتح حوار الطباعة. أكّد الطباعة بعد خروج الملصقات.'}
+ if(!jobs?.length)fail('INVALID_INPUT','Ù„Ø§ ØªÙˆØ¬Ø¯ Ù…Ù„ØµÙ‚Ø§Øª ÙÙŠ Ø§Ù„Ù…Ù‡Ù…Ø©')
+ return {printHtml:labelsHtml(jobs),printed:false,preview:true,batchId,message:'ÙÙØªØ­ Ø­ÙˆØ§Ø± Ø§Ù„Ø·Ø¨Ø§Ø¹Ø©. Ø£ÙƒÙ‘Ø¯ Ø§Ù„Ø·Ø¨Ø§Ø¹Ø© Ø¨Ø¹Ø¯ Ø®Ø±ÙˆØ¬ Ø§Ù„Ù…Ù„ØµÙ‚Ø§Øª.'}
 }
 let queue=Promise.resolve()
 function enqueue(task){
@@ -785,28 +793,28 @@ function expire(id){
 function invoke(id,name,input={}){
  return enqueue(async()=>{
   const state=sessions.get(id)
-  if(!state)return {ok:false,error:{code:'AUTH_REQUIRED',message:'انتهت الجلسة'}}
+  if(!state)return {ok:false,error:{code:'AUTH_REQUIRED',message:'Ø§Ù†ØªÙ‡Øª Ø§Ù„Ø¬Ù„Ø³Ø©'}}
   return local.run(state,async()=>{
    try{
     state.touched=Date.now()
     const def=Object.hasOwn(channels,name)?channels[name]:null
-    if(!def||(state.mobile&&!phoneChannels.has(name)))fail('FORBIDDEN','الإجراء غير متاح')
-    if(!input||typeof input!=='object'||Array.isArray(input))fail('INVALID_INPUT','طلب غير صالح')
+    if(!def||(state.mobile&&!phoneChannels.has(name)))fail('FORBIDDEN','Ø§Ù„Ø¥Ø¬Ø±Ø§Ø¡ ØºÙŠØ± Ù…ØªØ§Ø­')
+    if(!input||typeof input!=='object'||Array.isArray(input))fail('INVALID_INPUT','Ø·Ù„Ø¨ ØºÙŠØ± ØµØ§Ù„Ø­')
     const device=state.mobile?phones.lookup(state.device):null
     if(state.mobile){
       if(!device||!isSeller(await host.app.auth.loadActor(device.id))){
-        clearSession();fail('FORBIDDEN','أُلغي ربط هذا الهاتف. اطلب رمزًا جديدًا من المالك.')
+        clearSession();fail('FORBIDDEN','Ø£ÙÙ„ØºÙŠ Ø±Ø¨Ø· Ù‡Ø°Ø§ Ø§Ù„Ù‡Ø§ØªÙ. Ø§Ø·Ù„Ø¨ Ø±Ù…Ø²Ù‹Ø§ Ø¬Ø¯ÙŠØ¯Ù‹Ø§ Ù…Ù† Ø§Ù„Ù…Ø§Ù„Ùƒ.')
       }
       if(name==='auth:login'&&String(input.username||'').trim().toLowerCase()!==device.username)
-        fail('FORBIDDEN','استخدم حساب البائع المرتبط بهذا الهاتف')
+        fail('FORBIDDEN','Ø§Ø³ØªØ®Ø¯Ù… Ø­Ø³Ø§Ø¨ Ø§Ù„Ø¨Ø§Ø¦Ø¹ Ø§Ù„Ù…Ø±ØªØ¨Ø· Ø¨Ù‡Ø°Ø§ Ø§Ù„Ù‡Ø§ØªÙ')
       phones.seen(state.device)
     }
     const actor=def.public?null:await requireActor()
-    if(state.mobile&&actor&&(!isSeller(actor)||actor.id!==device.id)){clearSession();fail('AUTH_REQUIRED','حساب البائع مطلوب')}
+    if(state.mobile&&actor&&(!isSeller(actor)||actor.id!==device.id)){clearSession();fail('AUTH_REQUIRED','Ø­Ø³Ø§Ø¨ Ø§Ù„Ø¨Ø§Ø¦Ø¹ Ù…Ø·Ù„ÙˆØ¨')}
     const data=await def.run({input,actor})
-    if(state.mobile&&data?.actor&&(!isSeller(data.actor)||data.actor.id!==device.id)){clearSession();fail('FORBIDDEN','استخدم حساب البائع')}
+    if(state.mobile&&data?.actor&&(!isSeller(data.actor)||data.actor.id!==device.id)){clearSession();fail('AUTH_REQUIRED','Ø§Ø³ØªØ®Ø¯Ù… Ø­Ø³Ø§Ø¨ Ø§Ù„Ø¨Ø§Ø¦Ø¹')}
     if(state.mobile&&name==='auth:session')data.pairedUsername=device.username
-    if(state.mobile&&name==='auth:session'&&data?.setupRequired)fail('FORBIDDEN','أكمل إعداد المحل من الحاسوب')
+    if(state.mobile&&name==='auth:session'&&data?.setupRequired)fail('FORBIDDEN','Ø£ÙƒÙ…Ù„ Ø¥Ø¹Ø¯Ø§Ø¯ Ø§Ù„Ù…Ø­Ù„ Ù…Ù† Ø§Ù„Ø­Ø§Ø³ÙˆØ¨')
     if((def.mutates||['auth:setup','auth:change-password','backup:set-external-dir','backup:clear-external-dir'].includes(name))&&data!=null)dirty=true
     if(data?.restored){phones.reset();for(const key of [...sessions.keys()])expire(key)}
     if(name==='auth:logout'){

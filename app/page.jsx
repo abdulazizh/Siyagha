@@ -356,11 +356,28 @@ function Root() {
   useEffect(() => {
     let cancelled = false
     async function boot() {
+      // Original product rule: HTTPS = the seller's paired phone, HTTP (Electron
+      // loopback) = the owner desktop. The sandbox preview gateway always serves
+      // over HTTPS, which would push the mobile seller UI onto desktop reviewers.
+      // Keep the seller UI for touch devices over HTTPS, but let desktop browsers
+      // open the full system over HTTPS too. ?ui=seller / ?ui=owner force a mode.
       const isHttps = typeof window !== 'undefined' && location.protocol === 'https:'
-      setMobilePwa(isHttps)
+      let uiParam = null
+      try {
+        const q = new URLSearchParams(location.search).get('ui')
+        if (q === 'seller' || q === 'owner') uiParam = q
+      } catch { /* ignore */ }
+      const coarsePointer = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
+      const pwa = uiParam ? (uiParam === 'seller' && isHttps) : (isHttps && coarsePointer)
+      setMobilePwa(pwa)
       const capture=e=>{e.preventDefault();window.siyaghaInstall=e}
-      if(isHttps)window.addEventListener('beforeinstallprompt',capture,{once:true})
-      if (isHttps && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
+      if(pwa)window.addEventListener('beforeinstallprompt',capture,{once:true})
+      if (isHttps && 'serviceWorker' in navigator) {
+        if (pwa) navigator.serviceWorker.register('/sw.js').catch(() => {})
+        // Desktop preview must always reflect the current build: drop any
+        // cache-first shell left over from a previous mobile-mode visit.
+        else navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {})
+      }
       try {
         const stored = localStorage.getItem('siyagha-theme')
         if (stored === 'dark' || stored === 'light') applyTheme(stored)
