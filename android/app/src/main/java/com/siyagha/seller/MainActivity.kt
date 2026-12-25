@@ -106,6 +106,23 @@ class MainActivity : AppCompatActivity() {
     private var pendingBarcodeAt = 0L
     private var pendingBarcodeCount = 0
 
+    @Volatile
+    private var lastDecodeAt = 0L
+    private var manualScannerZoom = false
+
+    // Allow each zoom level time to focus and read before stepping up again.
+    private val refocusTask = object : Runnable {
+        override fun run() {
+            if (scanMode == ScanMode.NONE || scannerContainer.visibility != View.VISIBLE) return
+            if (SystemClock.elapsedRealtime() - lastDecodeAt > 1300L) {
+                if (!tryAutoZoom()) {
+                    focusAt(previewView.width / 2f, previewView.height / 2f, announce = false)
+                }
+            }
+            previewView.postDelayed(this, 1800L)
+        }
+    }
+
     private var cameraPurpose = CameraPurpose.NONE
     private var pendingWebPermission: PermissionRequest? = null
 
@@ -209,6 +226,7 @@ class MainActivity : AppCompatActivity() {
                     } catch (_: Exception) {
                         null
                     } ?: return false
+                    manualScannerZoom = true
                     val next = (state.zoomRatio * detector.scaleFactor)
                         .coerceIn(state.minZoomRatio, state.maxZoomRatio)
                     try {
@@ -591,6 +609,8 @@ class MainActivity : AppCompatActivity() {
         pendingBarcodeText = null
         pendingBarcodeAt = 0L
         pendingBarcodeCount = 0
+        lastDecodeAt = SystemClock.elapsedRealtime()
+        manualScannerZoom = false
         torchOn = false
 
         pairingContainer.visibility = View.GONE
@@ -670,6 +690,27 @@ class MainActivity : AppCompatActivity() {
                 if (generation == scannerGeneration) failScanner("تعذّر فتح الكاميرا الخلفية.")
             }
         }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun tryAutoZoom(): Boolean {
+        if (scanMode != ScanMode.BARCODE || manualScannerZoom) return false
+        val cam = camera ?: return false
+        val zoom = cam.cameraInfo.zoomState.value ?: return false
+        val limit = minOf(2f, zoom.maxZoomRatio)
+        val next = minOf(limit, maxOf(1f, zoom.zoomRatio) * 1.26f)
+        if (next - zoom.zoomRatio < 0.04f) return false
+
+        val generation = scannerGeneration
+        val request = cam.cameraControl.setZoomRatio(next)
+        request.addListener({
+            if (generation != scannerGeneration || manualScannerZoom) return@addListener
+            if (SystemClock.elapsedRealtime() - lastDecodeAt <= 1300L) return@addListener
+            if (runCatching { request.get() }.isSuccess) {
+                Log.i("SiyaghaScan", "auto zoom $next")
+            }
+            focusAt(previewView.width / 2f, previewView.height / 2f, announce = false)
+        }, ContextCompat.getMainExecutor(this))
+        return true
     }
 
     private fun startInitialFocus(generation: Int) {
