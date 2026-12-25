@@ -49,7 +49,7 @@ group('stocktake', {
 })
 group('operations', { list: 'operations:list', get: 'operations:get', reverse: 'operations:reverse' })
 group('access', {
-  overview: 'access:overview', createUser: 'access:create-user', updateUser: 'access:update-user', saveRole: 'access:save-role',
+  overview: 'access:overview', phone: 'access:phone', createUser: 'access:create-user', updateUser: 'access:update-user', saveRole: 'access:save-role',
 })
 group('labels', {
   templates: 'labels:templates', saveTemplate: 'labels:save-template', setDefault: 'labels:set-default',
