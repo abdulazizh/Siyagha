@@ -302,7 +302,9 @@ function SettlementModal({ actor, supplier, availability, onClose, onDone }) {
     const totalMg = Number(match[1]) * 1000 + Number((match[2] || '').padEnd(3, '0'))
     if (totalMg <= 0) return ''
     const converted = paymentKarat === 24 ? totalMg : Math.floor((totalMg * paymentKarat + 12) / 24)
-    return (converted / 1000).toFixed(3)
+    const whole = Math.floor(converted / 1000)
+    const frac = String(converted % 1000).padStart(3, '0').replace(/0+$/, '')
+    return frac ? `${whole}.${frac}` : String(whole)
   }, [goldText, paymentKarat])
   const input = { supplierId: supplier.id, paymentKarat, paymentWeightText: goldText, pure24Text, feeIqd }
   const hasInput = (showGold && Number(goldText) > 0) || (showCash && feeIqd > 0)

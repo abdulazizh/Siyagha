@@ -43,7 +43,7 @@ function hasSaleDraft(actorId) {
 // The prototype masks every figure in privacy mode; the unit stays beside the
 // number in grams ("غ") and Iraqi dinar ("د.ع").
 const counts = new Intl.NumberFormat('en-US')
-const gramWeights = new Intl.NumberFormat('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
+const gramWeights = new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 3 })
 
 function visibleNumber(value) {
   return isPrivate() ? '•••' : counts.format(value ?? 0)
