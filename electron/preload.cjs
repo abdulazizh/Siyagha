@@ -17,12 +17,15 @@ group('settings', {
   publicInfo: 'settings:public', get: 'settings:get', save: 'settings:save', catalog: 'settings:catalog',
   addCountry: 'settings:add-country', setCountryActive: 'settings:set-country-active',
   addCategory: 'settings:add-category', setCategoryActive: 'settings:set-category-active',
+  addKarat: 'settings:add-karat', setKaratActive: 'settings:set-karat-active',
+  wordTemplates: 'settings:word-templates', wordSave: 'settings:word-save',
 })
 group('reports', {
   dashboard: 'reports:dashboard', generate: 'reports:generate', audit: 'reports:audit', dailyClose: 'reports:daily-close',
   closings: 'reports:closings', export: 'reports:export',
+  template: 'reports:template', saveTemplate: 'reports:save-template', templatePreview: 'reports:template-preview',
 })
-group('inventory', { list: 'inventory:list', get: 'inventory:get', adjust: 'inventory:adjust', voidItem: 'inventory:void' })
+group('inventory', { list: 'inventory:list', get: 'inventory:get', adjust: 'inventory:adjust', voidItem: 'inventory:void', printCard: 'inventory:print-card' })
 group('barcode', { resolve: 'barcode:resolve' })
 group('suppliers', {
   list: 'suppliers:list', save: 'suppliers:save', setActive: 'suppliers:set-active',
@@ -36,7 +39,7 @@ group('receiving', {
   review: 'receiving:review', discard: 'receiving:discard', post: 'receiving:post', pickImport: 'receiving:pick-import',
 })
 group('customers', { list: 'customers:list', save: 'customers:save', setActive: 'customers:set-active', history: 'customers:history' })
-group('invoices', { list: 'invoices:list', saveTemplate: 'invoices:save-template', uploadTemplate: 'invoices:upload-template', setDefault: 'invoices:set-default', deleteTemplate: 'invoices:delete-template', render: 'invoices:render', preview: 'invoices:preview' })
+group('invoices', { list: 'invoices:list', saveTemplate: 'invoices:save-template', uploadTemplate: 'invoices:upload-template', setDefault: 'invoices:set-default', deleteTemplate: 'invoices:delete-template', render: 'invoices:render', preview: 'invoices:preview', sample: 'invoices:sample' })
 group('sales', { post: 'sales:post', list: 'sales:list', get: 'sales:get', status: 'sales:status' })
 group('scrap', { state: 'scrap:state', post: 'scrap:post', addContainer: 'scrap:add-container' })
 group('pure', { post: 'pure:post' })
@@ -49,7 +52,7 @@ group('stocktake', {
 })
 group('operations', { list: 'operations:list', get: 'operations:get', reverse: 'operations:reverse' })
 group('access', {
-  overview: 'access:overview', phone: 'access:phone', createUser: 'access:create-user', updateUser: 'access:update-user', saveRole: 'access:save-role',
+  phone: 'access:phone', overview: 'access:overview', createUser: 'access:create-user', updateUser: 'access:update-user', saveRole: 'access:save-role',
 })
 group('labels', {
   templates: 'labels:templates', saveTemplate: 'labels:save-template', setDefault: 'labels:set-default',
