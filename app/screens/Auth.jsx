@@ -51,7 +51,7 @@ export function SetupScreen({ status, onAuthed, onRestore }) {
     <div className="auth-page">
       <div className="auth-panel">
         <form className="auth-card" onSubmit={submit}>
-          <div className="auth-brand"><img className="brand-mark-img" src="/favicon.svg" alt="" aria-hidden="true" /><strong>صياغة</strong></div>
+          <div className="auth-brand"><img className="brand-mark-img" src="/logo-mark-light.svg" alt="صياغة" aria-hidden="true" style={{ width: 64, height: 64 }} /><strong>صياغة</strong></div>
           <div>
             <h1>إعداد المحل لأول مرة</h1>
             <p className="muted" style={{ marginTop: 4 }}>أنشئ حساب المالك وبيانات المحل. يمكنك استيراد المخزون والملصقات لاحقاً من داخل البرنامج.</p>
@@ -110,7 +110,7 @@ export function LoginScreen({ status, onAuthed, onRestore }) {
     <div className="auth-page">
       <div className="auth-panel">
         <form className="auth-card" onSubmit={submit}>
-          <div className="auth-brand"><img className="brand-mark-img" src="/favicon.svg" alt="" aria-hidden="true" /><strong>صياغة</strong></div>
+          <div className="auth-brand"><img className="brand-mark-img" src="/logo-mark-light.svg" alt="صياغة" aria-hidden="true" style={{ width: 64, height: 64 }} /><strong>صياغة</strong></div>
           <div>
             <h1>تسجيل الدخول</h1>
             <p className="muted" style={{ marginTop: 4 }}>{status?.shopName || 'محل الصياغة'} — أدخل بيانات حسابك للمتابعة.</p>
@@ -155,7 +155,7 @@ export function LockScreen({ session, onUnlocked, onLogout }) {
     <div className="auth-page">
       <div className="auth-panel">
         <form className="auth-card" onSubmit={submit}>
-          <div className="auth-brand"><img className="brand-mark-img" src="/favicon.svg" alt="" aria-hidden="true" /><strong>صياغة</strong></div>
+          <div className="auth-brand"><img className="brand-mark-img" src="/logo-mark-light.svg" alt="صياغة" aria-hidden="true" style={{ width: 64, height: 64 }} /><strong>صياغة</strong></div>
           <div>
             <h1>الشاشة مقفلة</h1>
             <p className="muted" style={{ marginTop: 4 }}>مرحباً {session?.actor?.displayName || session?.actor?.username} — أدخل كلمة المرور لمتابعة العمل على {session?.shopName || 'المحل'}.</p>
@@ -209,7 +209,7 @@ export function InitialRestore({ onDone, onBack }) {
     <div className="auth-page">
       <div className="auth-panel">
         <div className="auth-card" style={{ maxWidth: 480 }}>
-          <div className="auth-brand"><img className="brand-mark-img" src="/favicon.svg" alt="" aria-hidden="true" /><strong>صياغة</strong></div>
+          <div className="auth-brand"><img className="brand-mark-img" src="/logo-mark-light.svg" alt="صياغة" aria-hidden="true" style={{ width: 64, height: 64 }} /><strong>صياغة</strong></div>
           <div>
             <h1>استعادة نسخة احتياطية</h1>
             <p className="muted" style={{ marginTop: 4 }}>اختر ملف نسخة صياغة (.sgbak) وأدخل سر الاسترداد الذي حفظته خارج الحاسوب. سيتم التحقق من سلامة النسخة قبل الاستبدال.</p>
