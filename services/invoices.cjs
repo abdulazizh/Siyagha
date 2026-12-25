@@ -1,6 +1,7 @@
 'use strict'
 const { id, requirePermission, can, fail, cleanText, audit, getSetting } = require('./helpers.cjs')
 const { normalizeSpec, sanitizeUploadedHtml, hasKnownToken, renderInvoice, sampleData } = require('../core/invoice.cjs')
+const { renderInvoiceDocx, extractText, hasInvoiceToken } = require('../infrastructure/wordInvoice.cjs')
 const { baghdadDateTimeParts } = require('../core/dates.cjs')
 
 // Customer invoices: the template registry (designer specs + uploaded HTML
@@ -22,6 +23,14 @@ module.exports = function createInvoices(ctx) {
     }
   }
 
+  // The public shape that travels to the screens: a Word template reports the
+  // size of its file, never the bytes themselves.
+  function publicTemplate(template) {
+    if (template.kind !== 'DOCX') return template
+    const bytes = template.spec && template.spec.docx ? Buffer.byteLength(String(template.spec.docx), 'base64') : 0
+    return { ...template, spec: { docxName: (template.spec && template.spec.docxName) || '' }, docxBytes: bytes }
+  }
+
   function paperOf(template) {
     if (template.kind === 'HTML') return null
     return (template.spec && template.spec.paper) || 'a5'
@@ -39,7 +48,7 @@ module.exports = function createInvoices(ctx) {
     requirePermission(actor, 'sales.viewOwn', 'sales.viewAllPrices', 'identity.manage')
     return db.read(async q => {
       const rows = await q.all('SELECT * FROM invoice_templates WHERE active = 1 ORDER BY is_default DESC, name')
-      return rows.map(mapTemplate)
+      return rows.map(row => publicTemplate(mapTemplate(row)))
     })
   }
 
@@ -79,6 +88,27 @@ module.exports = function createInvoices(ctx) {
     requirePermission(actor, 'identity.manage')
     const name = cleanText(input.name, { max: 60 })
     if (!name) fail('INVALID_INPUT', 'أدخل اسم القالب', { field: 'name' })
+    // A Word template: keep the bytes as uploaded after checking it really
+    // carries at least one invoice token.
+    if (input.docx) {
+      const bytes = Buffer.from(String(input.docx), 'base64')
+      if (!bytes.length || bytes.length > 1536 * 1024) fail('INVALID_INPUT', 'حجم قالب Word يجب أن يكون بين 1 بايت و 1.5 ميغابايت', { field: 'docx' })
+      let text = ''
+      try { text = await extractText(bytes) } catch { fail('INVALID_INPUT', 'تعذّرت قراءة ملف Word — تأكد أنه مستند ‎.docx‎ سليم', { field: 'docx' }) }
+      if (!hasInvoiceToken(text)) fail('INVALID_INPUT', 'قالب الفاتورة يجب أن يحتوي رمزاً واحداً على الأقل مثل {{items}} أو {{total}}', { field: 'docx' })
+      return db.tx(async q => {
+        const now = ctx.now().toISOString()
+        const templateId = 'inv_' + id().slice(0, 8)
+        await q.run('INSERT INTO invoice_templates(id, name, kind, spec, version, is_default, active, created_at, updated_at) VALUES (?,?,?,?,1,0,1,?,?)', [templateId, name, 'DOCX', JSON.stringify({ docx: String(input.docx), docxName: String(input.docxName || '') }), now, now])
+        await audit(q, ctx, { actorId: actor.id, action: 'INVOICE_TEMPLATE_UPLOADED', entityType: 'invoice_template', entityId: templateId, after: { name, kind: 'DOCX', bytes: bytes.length } })
+        if (input.setDefault) {
+          await q.run('UPDATE invoice_templates SET is_default = CASE WHEN id = ? THEN 1 ELSE 0 END', [templateId])
+          await audit(q, ctx, { actorId: actor.id, action: 'INVOICE_TEMPLATE_DEFAULT', entityType: 'invoice_template', entityId: templateId })
+        }
+        const row = await q.get('SELECT * FROM invoice_templates WHERE id = ?', [templateId])
+        return publicTemplate(mapTemplate(row))
+      })
+    }
     const html = sanitizeUploadedHtml(input.html)
     if (!hasKnownToken(html)) fail('INVALID_INPUT', 'قالب الفاتورة يجب أن يحتوي رمزاً واحداً على الأقل مثل {{items}} أو {{total}}', { field: 'html' })
     return db.tx(async q => {
@@ -148,7 +178,9 @@ module.exports = function createInvoices(ctx) {
 
   // Renders the invoice of a posted sale with the chosen (or the default)
   // template. `preview` returns the same HTML for the on-screen iframe without
-  // opening the print dialog and without auditing a print.
+  // opening the print dialog and without auditing a print. A Word template
+  // has no on-screen page: the preview describes it and the real render
+  // downloads the filled ‎.docx‎ instead.
   async function render(actor, input = {}) {
     const saleId = String(input.saleId || input.id || '')
     if (!saleId) fail('INVALID_INPUT', 'اختر عملية البيع', { field: 'saleId' })
@@ -157,12 +189,21 @@ module.exports = function createInvoices(ctx) {
     if (input.preview) {
       return db.read(async q => {
         const template = await loadTemplate(q, input.templateId)
+        if (template.kind === 'DOCX') {
+          return { docx: true, templateName: template.name, number: sale.number }
+        }
         const html = renderInvoice(template, dataOf(sale, await identity(q)))
         return { html, paper: paperOf(template), templateName: template.name, number: sale.number }
       })
     }
     return db.tx(async q => {
       const template = await loadTemplate(q, input.templateId)
+      if (template.kind === 'DOCX') {
+        const bytes = Buffer.from(String((template.spec && template.spec.docx) || ''), 'base64')
+        const docx = await renderInvoiceDocx(bytes, dataOf(sale, await identity(q)))
+        await audit(q, ctx, { actorId: actor.id, action: 'INVOICE_PRINTED', entityType: 'operation', entityId: sale.id, operationId: sale.id, after: { templateId: template.id, templateName: template.name, number: sale.number, format: 'docx' } })
+        return { download: docx.toString('base64'), format: 'docx', filePath: `فاتورة-${sale.number}.docx`, templateName: template.name, number: sale.number }
+      }
       const html = renderInvoice(template, dataOf(sale, await identity(q)))
       await audit(q, ctx, { actorId: actor.id, action: 'INVOICE_PRINTED', entityType: 'operation', entityId: sale.id, operationId: sale.id, after: { templateId: template.id, templateName: template.name, number: sale.number } })
       return { printHtml: html, format: 'pdf', filePath: `فاتورة-${sale.number}.pdf`, templateName: template.name, number: sale.number }
@@ -183,5 +224,19 @@ module.exports = function createInvoices(ctx) {
     })
   }
 
-  return { listTemplates, saveTemplate, uploadTemplate, setDefault, deleteTemplate, render, preview }
+  // A Word sample with demo data: downloads the filled ‎.docx‎ so the owner
+  // can check the template in Word before making it the default.
+  async function sample(actor, input = {}) {
+    requirePermission(actor, 'identity.manage')
+    return db.read(async q => {
+      const template = await loadTemplate(q, input.templateId)
+      if (template.kind !== 'DOCX') fail('INVALID_INPUT', 'العينة متاحة لقوالب Word المرفوعة', { field: 'templateId' })
+      const bytes = Buffer.from(String((template.spec && template.spec.docx) || ''), 'base64')
+      const docx = await renderInvoiceDocx(bytes, sampleData(await identity(q)))
+      const fileName = `عينة-${template.name}.docx`.replace(/\s+/g, '-')
+      return { download: docx.toString('base64'), format: 'docx', filePath: fileName, templateName: template.name }
+    })
+  }
+
+  return { listTemplates, saveTemplate, uploadTemplate, setDefault, deleteTemplate, render, preview, sample }
 }
