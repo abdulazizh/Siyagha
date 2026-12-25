@@ -1,6 +1,6 @@
 {
   "name": "siyagha",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "description": "Siyagha local web application for Windows",
   "main": "electron/main.cjs",
