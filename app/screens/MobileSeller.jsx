@@ -22,6 +22,7 @@ const M_PATHS = {
   ring: 'm8 7 1-4h6l1 4',
   logout: 'M14 4h6v16h-6M10 8l-4 4 4 4M16 12H6',
   lock: 'M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5z',
+  download: 'M12 4v11m0 0-4-4m4 4 4-4M5 20h14',
 }
 
 function MIcon({ name }) {
@@ -114,8 +115,7 @@ export function MobileLogin({ status, onAuthed }) {
             <MBrand shopName="صياغة" />
             <div className="m-card">
               <h1>تسجيل الدخول</h1>
-              {!standalone&&(install?<button className="m-primary" type="button" onClick={async()=>{setInstall(null);delete window.siyaghaInstall;await install.prompt()}}>تثبيت التطبيق</button>:<p className="m-muted">للتثبيت، افتح قائمة Chrome ⋮ ثم اختر «إضافة إلى الشاشة الرئيسية».</p>)}
-              <p className="m-muted" style={{ margin: '5px 0 18px' }}>
+              <p className="m-muted" style={{ margin: '4px 0 16px' }}>
                 {status?.shopName || 'محل الصياغة'} · هاتف البائع
               </p>
               {error ? <div className="m-alert is-error" role="alert">{error.message}</div> : null}
@@ -144,6 +144,26 @@ export function MobileLogin({ status, onAuthed }) {
                   {busy ? 'جارٍ التحقق…' : 'دخول'}
                 </button>
               </form>
+              {!standalone ? (
+                install ? (
+                  <button
+                    className="m-secondary m-installbtn"
+                    type="button"
+                    onClick={async () => {
+                      setInstall(null)
+                      delete window.siyaghaInstall
+                      await install.prompt()
+                    }}
+                  >
+                    <MIcon name="download" />
+                    تثبيت التطبيق
+                  </button>
+                ) : (
+                  <p className="m-muted m-installhint">
+                    للتثبيت، افتح قائمة Chrome ⋮ ثم اختر «إضافة إلى الشاشة الرئيسية».
+                  </p>
+                )
+              ) : null}
             </div>
             <p className="m-muted" style={{ textAlign: 'center' }}>
               بعد 5 محاولات خاطئة يُقفل الحساب مؤقتاً 5 دقائق
@@ -476,9 +496,11 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
   const keypadLine = androidPrice && page === 'sale' && !sheet && !editLock && cart.find(line => line.uid === editingUid)
 
   useEffect(() => {
-    if (!keypadLine) return
-    const frame = requestAnimationFrame(() => priceRefs.current.get(editingUid)?.scrollIntoView({block:'center'}))
-    return () => cancelAnimationFrame(frame)
+    if (!keypadLine) return undefined
+    const scroll = () => priceRefs.current.get(editingUid)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const frame = requestAnimationFrame(scroll)
+    const timer = setTimeout(scroll, 180)
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer) }
   }, [editingUid, Boolean(keypadLine)])
 
   useEffect(() => { pageRef.current = page }, [page])
@@ -816,7 +838,7 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
   async function doLogout() {
     if (cart.length > 0) {
       setSheet(null)
-      showToast('أكمل العملية الحالية أو أزل القطع قبل الخروج')
+      showToast('أكمل البيع الحالي أو أزل القطع قبل الخروج')
       return
     }
     try {
@@ -851,18 +873,20 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
     const itemCount = s.count || s.items?.length || 0
     return (
       <button key={s.id || s.number} type="button" className="m-listrow" onClick={() => openSaleDetail(s)}>
-        <div>
-          <h3>
-            بيع <bdi className="m-mono">#{s.number}</bdi>
-            {s.reversed ? <span className="m-muted" style={{ marginInlineStart: 6 }}>(معكوسة)</span> : null}
-          </h3>
-          <span className="m-muted">
+        <div className="m-listmain">
+          <div className="m-listtop">
+            <h3>
+              بيع <bdi className="m-mono">#{s.number}</bdi>
+              {s.reversed ? <span className="m-muted" style={{ marginInlineStart: 6 }}>(معكوسة)</span> : null}
+            </h3>
+            <span className="m-rval">
+              <b><bdi className="m-mono">{fmtIqd(s.totalIqd, false)}</bdi> <span className="m-unit">د.ع</span></b>
+            </span>
+          </div>
+          <span className="m-listmeta">
             <bdi className="m-mono">{fmtTime(s.postedAt || s.createdAt)}</bdi> · {itemCount} قطعة ·{' '}
             <bdi className="m-mono">{fmtWeight(s.totalWeightMg)}</bdi> <span className="m-unit">غم</span>
           </span>
-        </div>
-        <div className="m-rval">
-          <b><bdi className="m-mono">{fmtIqd(s.totalIqd, false)}</bdi> <span className="m-unit">د.ع</span></b>
         </div>
         <MIcon name="chev" />
       </button>
@@ -919,10 +943,6 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                     <span className="m-muted">القطع المباعة</span>
                     <b className="m-mono">{todayPieces}</b>
                   </div>
-                  <div>
-                    <span className="m-muted">العمليات</span>
-                    <b className="m-mono">{todaySales.length}</b>
-                  </div>
                 </div>
               </section>
 
@@ -935,29 +955,8 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                 }}
               >
                 <MIcon name="scan" />
-                {cart.length ? `متابعة عملية البيع (${cart.length})` : 'عملية بيع جديدة'}
+                {cart.length ? `متابعة البيع (${cart.length})` : 'بيع جديد'}
               </button>
-
-              <section className="m-section">
-                <div className="m-sectionhead">
-                  <h2>آخر المبيعات</h2>
-                  <button type="button" className="m-link" onClick={() => openTab('history')}>عرض الكل</button>
-                </div>
-                {salesLoading && !sales.length ? (
-                  <div className="m-card m-muted">جارٍ تحميل المبيعات…</div>
-                ) : salesError && !sales.length ? (
-                  <div className="m-alert is-error">{salesError}</div>
-                ) : todaySales.length ? (
-                  <div className="m-card m-list">
-                    {todaySales.slice(0, 3).map(renderSaleRow)}
-                  </div>
-                ) : (
-                  <div className="m-card m-empty">
-                    <MIcon name="history" />
-                    <p>لا توجد مبيعات لك اليوم بعد</p>
-                  </div>
-                )}
-              </section>
             </>
           ) : null}
 
@@ -977,7 +976,6 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                     <MIcon name="back" />
                   </button>
                   <div>
-                    <p className="m-muted">عملية بيع</p>
                     <h1>مسح الباركود</h1>
                   </div>
                 </div>
@@ -1023,7 +1021,7 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                 {cart.length ? (
                   <button type="button" className="m-secondary" onClick={() => replacePage('sale')}>
                     <MIcon name="back" />
-                    العودة إلى عملية البيع ({cart.length})
+                    العودة إلى البيع ({cart.length})
                   </button>
                 ) : null}
               </div>
@@ -1033,10 +1031,7 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
           {page === 'sale' ? (
             <>
               <div className="m-intro">
-                <div>
-                  <p className="m-muted">نقطة البيع</p>
-                  <h1>عملية بيع</h1>
-                </div>
+                <h1>البيع</h1>
                 <span className="m-badge">{cart.length} قطعة</span>
               </div>
 
@@ -1073,26 +1068,7 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                         </button>
                       </div>
 
-                      <div className="m-facts">
-                        <div>
-                          <span className="m-muted">الوزن الإجمالي</span>
-                          <b><bdi className="m-mono">{fmtWeight(item.grossMg)}</bdi> <span className="m-unit">غم</span></b>
-                        </div>
-                        <div>
-                          <span className="m-muted">الذهب الصافي</span>
-                          <b><bdi className="m-mono">{fmtWeight(item.netMg)}</bdi> <span className="m-unit">غم</span></b>
-                        </div>
-                        <div>
-                          <span className="m-muted">الأحجار والأجزاء</span>
-                          <b><bdi className="m-mono">{fmtWeight(item.otherMg)}</bdi> <span className="m-unit">غم</span></b>
-                        </div>
-                        <div>
-                          <span className="m-muted">الحالة</span>
-                          <b>{item.available ? 'متاحة' : 'غير متاحة'}</b>
-                        </div>
-                      </div>
-
-                      <label htmlFor={`m-price-${index}`} style={{ fontSize: 12, fontWeight: 700 }}>
+                      <label htmlFor={`m-price-${index}`} className="m-price-label">
                         سعر بيع القطعة
                       </label>
                       <div className="m-price">
@@ -1115,6 +1091,26 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                           onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
                           onChange={e => updatePrice(line.uid, e.target.value)}
                         />
+                      </div>
+
+                      <div className="m-itemfacts">
+                        <span>
+                          <span className="m-muted">الصافي</span>{' '}
+                          <b><bdi className="m-mono">{fmtWeight(item.netMg)}</bdi> <span className="m-unit">غم</span></b>
+                        </span>
+                        <span>
+                          <span className="m-muted">الإجمالي</span>{' '}
+                          <b><bdi className="m-mono">{fmtWeight(item.grossMg)}</bdi> <span className="m-unit">غم</span></b>
+                        </span>
+                        {Number(item.otherMg) > 0 ? (
+                          <span>
+                            <span className="m-muted">الأحجار والأجزاء</span>{' '}
+                            <b><bdi className="m-mono">{fmtWeight(item.otherMg)}</bdi> <span className="m-unit">غم</span></b>
+                          </span>
+                        ) : null}
+                        {!item.available ? (
+                          <span className="m-itemwarn">غير متاحة للبيع</span>
+                        ) : null}
                       </div>
                     </article>
                   )
@@ -1144,17 +1140,25 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
           {page === 'history' ? (
             <>
               <div className="m-intro">
-                <div>
-                  <p className="m-muted">سجل البائع</p>
-                  <h1>مبيعاتي</h1>
+                <h1>مبيعاتي</h1>
+                <div className="m-segment" role="group" aria-label="نطاق المبيعات">
+                  <button
+                    type="button"
+                    className={historyScope === 'today' ? 'is-active' : ''}
+                    aria-pressed={historyScope === 'today'}
+                    onClick={() => setHistoryScope('today')}
+                  >
+                    اليوم
+                  </button>
+                  <button
+                    type="button"
+                    className={historyScope === 'all' ? 'is-active' : ''}
+                    aria-pressed={historyScope === 'all'}
+                    onClick={() => setHistoryScope('all')}
+                  >
+                    الكل
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="m-badge"
-                  onClick={() => setHistoryScope(s => (s === 'today' ? 'all' : 'today'))}
-                >
-                  {historyScope === 'today' ? 'اليوم' : 'الكل'}
-                </button>
               </div>
 
               <div className="m-card">
@@ -1163,16 +1167,21 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                   <bdi className="m-mono">{fmtIqd(historyTotalIqd, false)}</bdi>{' '}
                   <span className="m-unit">د.ع</span>
                 </div>
-                <div className="m-row m-muted">
-                  <span>{activeShownHistory.length} عملية</span>
-                  <span>{historyPieces} قطعة</span>
-                  <span><bdi className="m-mono">{fmtWeight(historyWeightMg)}</bdi> غم</span>
+                <div className="m-stats2">
+                  <div>
+                    <span className="m-muted">القطع المباعة</span>
+                    <b className="m-mono">{historyPieces}</b>
+                  </div>
+                  <div>
+                    <span className="m-muted">الوزن المباع</span>
+                    <b><bdi className="m-mono">{fmtWeight(historyWeightMg)}</bdi> <span className="m-unit">غم</span></b>
+                  </div>
                 </div>
               </div>
 
               <section className="m-section">
                 <div className="m-sectionhead">
-                  <h2>العمليات المكتملة</h2>
+                  <h2>المبيعات</h2>
                   <button type="button" className="m-link" onClick={loadSales}>تحديث</button>
                 </div>
                 {salesLoading && !sales.length ? (
@@ -1186,7 +1195,7 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                 ) : (
                   <div className="m-card m-empty">
                     <MIcon name="history" />
-                    <p>لا توجد عمليات بيع مسجّلة</p>
+                    <p>لا توجد مبيعات مسجّلة</p>
                   </div>
                 )}
               </section>
@@ -1263,14 +1272,21 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
             <button
               type="button"
               className={page === 'sale' ? 'm-sell-tab is-active' : 'm-sell-tab'}
-              aria-current={page === 'sale' ? 'page' : undefined}
+              aria-label={
+                cart.length
+                  ? `متابعة البيع (${cart.length} قطعة)`
+                  : 'بدء البيع ومسح الباركود'
+              }
               onClick={() => {
                 if (cart.length) openTab('sale')
                 else { setScanError(''); setCameraActive(true); openTab('scan') }
               }}
             >
-              <span className="m-scanicon"><MIcon name="scan" /></span>
-              البيع{cart.length ? ` · ${cart.length}` : ''}
+              <span className="m-scanicon">
+                <MIcon name="scan" />
+                {cart.length ? <span className="m-cart-badge" aria-hidden="true">{cart.length}</span> : null}
+              </span>
+              البيع
             </button>
             <button type="button" className={page === 'history' ? 'is-active' : ''} aria-current={page === 'history' ? 'page' : undefined} onClick={() => openTab('history')}>
               <MIcon name="history" />
@@ -1328,7 +1344,7 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
               {sheet.type === 'review' ? (
                 <>
                   <h1>تأكيد البيع</h1>
-                  <p className="m-muted" style={{ marginTop: 4 }}>راجع الإجمالي قبل تسجيل العملية.</p>
+                  <p className="m-muted" style={{ marginTop: 4 }}>راجع الإجمالي قبل إتمام البيع.</p>
                   <div className="m-card m-section" style={{ marginTop: 14 }}>
                     <div className="m-row">
                       <span>القطع</span>
@@ -1363,7 +1379,7 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                     <div className="m-check"><MIcon name="check" /></div>
                     <h1>تم تسجيل البيع</h1>
                     <p className="m-muted">
-                      عملية <bdi className="m-mono">#{sheet.sale.number}</bdi> · {sheet.sale.count || sheet.sale.items?.length || 0} قطعة
+                      بيع <bdi className="m-mono">#{sheet.sale.number}</bdi> · {sheet.sale.count || sheet.sale.items?.length || 0} قطعة
                     </p>
                     <b style={{ fontSize: 26 }}>
                       <bdi className="m-mono">{fmtIqd(sheet.sale.totalIqd, false)}</bdi> <span className="m-unit">د.ع</span>
@@ -1382,7 +1398,7 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                       }}
                     >
                       <MIcon name="scan" />
-                      عملية بيع جديدة
+                      بيع جديد
                     </button>
                     <button
                       type="button"
@@ -1414,16 +1430,18 @@ export default function MobileSeller({ session, onSession, onRefresh }) {
                   <div className="m-section m-card m-list" style={{ marginTop: 14 }}>
                     {(sheet.sale.items || []).map((item, idx) => (
                       <div key={item.operationItemId || item.itemId || idx} className="m-listrow">
-                        <div>
-                          <h3>{item.categoryName} · عيار {item.karat}</h3>
-                          <span className="m-muted m-mono">{item.barcode || item.itemCode}</span>
-                          <div className="m-muted">
-                            <bdi className="m-mono">{fmtWeight(item.netMg)}</bdi> <span className="m-unit">غم</span>
+                        <div className="m-listmain">
+                          <div className="m-listtop">
+                            <h3>{item.categoryName} · عيار {item.karat}</h3>
+                            <span className="m-rval">
+                              <b><bdi className="m-mono">{fmtIqd(item.finalIqd, false)}</bdi> <span className="m-unit">د.ع</span></b>
+                            </span>
                           </div>
+                          <span className="m-listmeta">
+                            <bdi className="m-mono">{item.barcode || item.itemCode}</bdi> ·{' '}
+                            <bdi className="m-mono">{fmtWeight(item.netMg)}</bdi> <span className="m-unit">غم</span>
+                          </span>
                         </div>
-                        <b>
-                          <bdi className="m-mono">{fmtIqd(item.finalIqd, false)}</bdi> <span className="m-unit">د.ع</span>
-                        </b>
                       </div>
                     ))}
                     {sheet.loading ? <div className="m-listrow m-muted">جارٍ تحميل التفاصيل…</div> : null}

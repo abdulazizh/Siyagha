@@ -1,4 +1,4 @@
-# صياغة | بيئة تطوير الويب المحلية
+$adb="C:\Android\Sdk\platform-tools\adb.exe"; $apk="D:\2026\نظام الصياغ\Siyagha\android\app\build\outputs\apk\debug\app-debug.apk"; & $adb install -r "$apk" 2>&1 | Select-Object -Last 1; & $adb shell "dumpsys package com.siyagha.seller | grep -E 'versionName|lastUpdateTime'"; & $adb logcat -c; & $adb shell "input keyevent 224; input keyevent 82; wm dismiss-keyguard"; & $adb shell "am start -n com.siyagha.seller/.MainActivity" | Out-Null; Start-Sleep -Seconds 4; & $adb shell "input keyevent 224"; & $adb shell "screencap -p /sdcard/s0.png"; & $adb pull /sdcard/s0.png "D:\2026\نظام الصياغ\.tmp\verify-s0.png" | Out-Null; Write-Output OK# صياغة | بيئة تطوير الويب المحلية
 
 عند تنزيل المشروع لأول مرة راجع [إعداد خدمة التراخيص والتشغيل](SETUP.md).
 
