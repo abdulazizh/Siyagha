@@ -11,6 +11,12 @@ const PAPERS = [
   { id: 'a4', label: 'A4 — صفحة كاملة' },
   { id: 'roll80', label: 'رول حراري 80مم' },
 ]
+const MARGINS = [
+  { id: '', label: 'افتراضي للورق' },
+  { id: '6', label: 'ضيق (6مم)' },
+  { id: '10', label: 'متوسط (10مم)' },
+  { id: '14', label: 'واسع (14مم)' },
+]
 const SECTIONS = [
   { key: 'showLogo', label: 'شعار المحل' },
   { key: 'showShopName', label: 'اسم المحل' },
@@ -18,44 +24,64 @@ const SECTIONS = [
   { key: 'showCustomer', label: 'بيانات الزبون' },
   { key: 'showWeights', label: 'أعمدة الأوزان في جدول القطع' },
   { key: 'showKaratSummary', label: 'ملخص الأوزان حسب العيار' },
+  { key: 'showAmountWords', label: 'المبلغ كتابةً (تفقيط)' },
   { key: 'showNotes', label: 'ملاحظات البيع' },
   { key: 'showSignature', label: 'مربعا التوقيع' },
   { key: 'showFooter', label: 'نص التذييل' },
 ]
-// The tokens an uploaded HTML template may use (kept in sync with core/invoice.cjs).
+// إعدادات مسبقة جاهزة — نقطة بداية سريعة بدل التصميم من الصفر.
+const PRESET_CHIPS = [
+  { id: 'classic', label: 'كلاسيكي ذهبي', spec: { name: 'قالب كلاسيكي ذهبي', paper: 'a5', accent: '#8a6a2e', title: 'فاتورة بيع', fontScale: 1 } },
+  { id: 'minimal', label: 'بسيط نظيف', spec: { name: 'قالب بسيط نظيف', paper: 'a5', accent: '#31475a', title: 'فاتورة بيع', fontScale: 1, showLogo: false, showKaratSummary: false, showSignature: false, footerText: 'الأثمن درعكم — أمانة وثقة' } },
+  { id: 'official', label: 'رسمي A4 مع تفقيط', spec: { name: 'فاتورة رسمية A4', paper: 'a4', accent: '#1f4e46', title: 'فاتورة بيع مصاغ', fontScale: 1.15, showAmountWords: true, marginMm: 14 } },
+  { id: 'thermal', label: 'رول حراري مدمج', spec: { name: 'رول حراري مدمج', paper: 'roll80', accent: '#222222', title: 'فاتورة', fontScale: 1.15, showLogo: false, showKaratSummary: false, showNotes: false, showSignature: false, showFooter: false } },
+]
+// The tokens an uploaded HTML/Word template may use (kept in sync with
+// core/invoice.cjs and infrastructure/wordInvoice.cjs).
 const TOKENS = [
   ['{{shop}}', 'اسم المحل'], ['{{logo}}', 'شعار المحل'], ['{{title}}', 'عنوان الفاتورة'],
   ['{{number}}', 'رقم البيع'], ['{{date}}', 'التاريخ'], ['{{time}}', 'الوقت'], ['{{seller}}', 'البائع'],
   ['{{customer}}', 'اسم الزبون'], ['{{customer_code}}', 'رمز الزبون'], ['{{customer_phone}}', 'هاتف الزبون'],
   ['{{items}}', 'جدول القطع'], ['{{totals}}', 'صندوق الإجماليات'], ['{{karat_summary}}', 'ملخص العيارات'],
   ['{{count}}', 'عدد القطع'], ['{{total}}', 'المبلغ الإجمالي'], ['{{total_weight}}', 'صافي الوزن'],
-  ['{{notes}}', 'ملاحظات البيع'], ['{{footer}}', 'نص التذييل'],
+  ['{{amount_words}}', 'المبلغ كتابةً (تفقيط)'], ['{{notes}}', 'ملاحظات البيع'], ['{{footer}}', 'نص التذييل'],
 ]
 const EMPTY_FORM = {
-  name: '', paper: 'a5', accent: '#8a6a2e', title: 'فاتورة بيع', fontScale: 1,
+  name: '', paper: 'a5', accent: '#8a6a2e', title: 'فاتورة بيع', fontScale: 1, marginMm: '',
   showLogo: true, showShopName: true, showSeller: true, showCustomer: true, showWeights: true,
-  showKaratSummary: true, showNotes: true, showSignature: true, showFooter: true,
+  showKaratSummary: true, showAmountWords: false, showNotes: true, showSignature: true, showFooter: true,
   footerText: 'شكراً لتعاملكم معنا',
 }
 
 // «الفواتير» — the invoice template workshop: the menu of saved templates
-// (designed and uploaded), the upload box for ready HTML files, and the
-// designer that compiles the owner's choices into the printed invoice.
-export default function InvoiceDesigner({ actor, params, navigate }) {
+// (designed, uploaded HTML and uploaded Word), the upload box for ready
+// files, and the designer that compiles the owner's choices into the printed
+// invoice.
+export default function InvoiceDesigner({ actor, params, navigate, onBack }) {
   const toast = useToast()
   const templates = useAsync(() => ipc('invoices', 'list'), [])
   const [tab, setTab] = useState(params?.tab === 'designer' ? 'designer' : 'templates')
   const [previewing, setPreviewing] = useState(null)
   const [deleting, setDeleting] = useState(null)
   const [editTarget, setEditTarget] = useState(null)
+  const [duplicateTarget, setDuplicateTarget] = useState(null)
 
   const list = (templates.data || []).filter(t => t.active)
+
+  function kindLabel(kind) {
+    return kind === 'DESIGN' ? 'تصميم' : kind === 'DOCX' ? 'Word مرفوع' : 'HTML مرفوع'
+  }
 
   return (
     <div>
       <PageHeader
         title="الفواتير"
-        subtitle="تصميم فاتورة الزبون، رفع قوالب HTML جاهزة، واختيار القالب الافتراضي الذي تُطبع به الفواتير."
+        subtitle="تصميم فاتورة الزبون، رفع قوالب HTML وWord جاهزة، واختيار القالب الافتراضي الذي تُطبع به الفواتير."
+        actions={onBack ? (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onBack}>
+            <Icon name="back" className="icon-sm" /> إلى الإعدادات
+          </button>
+        ) : undefined}
       />
       <Tabs
         active={tab}
@@ -81,12 +107,19 @@ export default function InvoiceDesigner({ actor, params, navigate }) {
                     {list.map(t => (
                       <tr key={t.id}>
                         <td><strong>{t.name}</strong></td>
-                        <td>{t.kind === 'DESIGN' ? 'تصميم' : 'HTML مرفوع'}</td>
+                        <td>{kindLabel(t.kind)}</td>
                         <td>{t.isDefault ? <span title="القالب الافتراضي">★</span> : <span className="muted">—</span>}</td>
                         <td className="ltr small">{fmtDateTime(t.updatedAt)}</td>
                         <td>
                           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPreviewing(t)}><Icon name="eye" className="icon-sm" /> معاينة</button>
+                            {t.kind === 'DOCX' ? (
+                              <button type="button" className="btn btn-secondary btn-sm" onClick={async () => {
+                                try { await ipc('invoices', 'sample', { templateId: t.id }); toast.success(`نُزّلت عينة «${t.name}» ببيانات تجريبية — افتحها في Word للتأكد من الشكل.`) }
+                                catch (e) { toast.error(e.message) }
+                              }}><Icon name="download" className="icon-sm" /> عينة Word</button>
+                            ) : (
+                              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPreviewing(t)}><Icon name="eye" className="icon-sm" /> معاينة</button>
+                            )}
                             {!t.isDefault ? (
                               <button type="button" className="btn btn-secondary btn-sm" onClick={async () => {
                                 try { await ipc('invoices', 'setDefault', { id: t.id }); toast.success(`صار «${t.name}» القالب الافتراضي`); await templates.reload() }
@@ -94,9 +127,14 @@ export default function InvoiceDesigner({ actor, params, navigate }) {
                               }}>تعيين افتراضياً</button>
                             ) : null}
                             {t.kind === 'DESIGN' ? (
-                              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setEditTarget(t); setTab('designer') }}>
-                                <Icon name="edit" className="icon-sm" /> تعديل
-                              </button>
+                              <>
+                                <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setEditTarget(t); setTab('designer') }}>
+                                  <Icon name="edit" className="icon-sm" /> تعديل
+                                </button>
+                                <button type="button" className="btn btn-secondary btn-sm" title="نسخ القالب كتصميم جديد" onClick={() => { setDuplicateTarget(t); setTab('designer') }}>
+                                  <Icon name="copy" className="icon-sm" /> نسخ
+                                </button>
+                              </>
                             ) : null}
                             {!t.isDefault ? (
                               <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--error)' }} onClick={() => setDeleting(t)}>
@@ -114,7 +152,7 @@ export default function InvoiceDesigner({ actor, params, navigate }) {
           </section>
         </div>
       ) : (
-        <DesignerTab actor={actor} templates={templates} navigate={navigate} editTarget={editTarget} onEditConsumed={() => setEditTarget(null)} />
+        <DesignerTab actor={actor} templates={templates} navigate={navigate} editTarget={editTarget} duplicateTarget={duplicateTarget} onConsumed={() => { setEditTarget(null); setDuplicateTarget(null) }} />
       )}
 
       {previewing ? (
@@ -143,7 +181,8 @@ export default function InvoiceDesigner({ actor, params, navigate }) {
 }
 
 // ---------------------------------------------------------------------------
-// Upload: a ready HTML file with {{tokens}} becomes a printable template.
+// Upload: a ready HTML file or Word document with {{tokens}} becomes a
+// printable template.
 // ---------------------------------------------------------------------------
 function UploadBox({ onUploaded }) {
   const toast = useToast()
@@ -151,22 +190,35 @@ function UploadBox({ onUploaded }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
 
+  function readFile(file, as) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.onerror = () => reject(Error('تعذّرت قراءة الملف'))
+      if (as === 'base64') reader.readAsDataURL(file)
+      else reader.readAsText(file)
+    })
+  }
+
   async function upload(file) {
     if (!file) return
     setError(null)
-    const baseName = file.name.replace(/\.html?$/i, '')
+    const isDocx = /\.docx$/i.test(file.name)
+    if (!isDocx && !/\.html?$/i.test(file.name)) { setError({ message: 'الملفات المقبولة: ‎.html‎ أو ‎.docx‎ فقط' }); return }
+    const baseName = file.name.replace(/\.(html?|docx)$/i, '')
     if (!name.trim()) setName(baseName)
-    if (file.size > 512 * 1024) { setError({ message: 'الحد الأقصى لحجم القالب 512 كيلوبايت' }); return }
+    if (file.size > (isDocx ? 1536 : 512) * 1024) { setError({ message: isDocx ? 'الحد الأقصى لحجم قالب Word 1.5 ميغابايت' : 'الحد الأقصى لحجم قالب HTML 512 كيلوبايت' }); return }
     setBusy(true)
     try {
-      const html = await new Promise((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result))
-        reader.onerror = () => reject(Error('تعذّرت قراءة الملف'))
-        reader.readAsText(file)
-      })
-      const saved = await ipc('invoices', 'uploadTemplate', { name: (name.trim() || baseName), html })
-      toast.success(`رُفع القالب «${saved.name}»`)
+      if (isDocx) {
+        const dataUrl = await readFile(file, 'base64')
+        const saved = await ipc('invoices', 'uploadTemplate', { name: (name.trim() || baseName), docx: dataUrl.split(',')[1], docxName: file.name })
+        toast.success(`رُفع قالب Word «${saved.name}» — جرّبه بزر «عينة Word» في القائمة.`)
+      } else {
+        const html = await readFile(file, 'text')
+        const saved = await ipc('invoices', 'uploadTemplate', { name: (name.trim() || baseName), html })
+        toast.success(`رُفع القالب «${saved.name}»`)
+      }
       setName('')
       await onUploaded()
     } catch (e) {
@@ -178,15 +230,15 @@ function UploadBox({ onUploaded }) {
 
   return (
     <section className="panel">
-      <div className="panel-head"><h2>رفع قالب HTML</h2><span className="muted small">لمن يكتب قوالب HTML بنفسه — استخدم الرموز أدناه</span></div>
+      <div className="panel-head"><h2>رفع قالب جاهز</h2><span className="muted small">ملف ‎.html‎ أو مستند ‎.docx‎ يحتوي الرموز أدناه</span></div>
       <div className="panel-body stack-sm">
         <InlineError error={error} />
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <input className="input" style={{ flex: '1 1 220px' }} placeholder="اسم القالب (اختياري — يُؤخذ من اسم الملف)" value={name} onChange={e => setName(e.target.value)} maxLength={60} disabled={busy} />
           <label className="btn btn-secondary" style={{ cursor: 'pointer' }}>
             <Icon name="download" className="icon-sm" style={{ transform: 'rotate(180deg)' }} />
-            {busy ? 'جارٍ الرفع…' : 'اختر ملف .html'}
-            <input type="file" accept=".html,.htm" hidden disabled={busy} onChange={e => { upload(e.target.files?.[0]); e.target.value = '' }} />
+            {busy ? 'جارٍ الرفع…' : 'اختر ملف .html أو .docx'}
+            <input type="file" accept=".html,.htm,.docx" hidden disabled={busy} onChange={e => { upload(e.target.files?.[0]); e.target.value = '' }} />
           </label>
         </div>
         <details className="muted small">
@@ -196,7 +248,9 @@ function UploadBox({ onUploaded }) {
               <span key={token}><code className="ltr" style={{ background: 'var(--bg-inset, #eef1ef)', padding: '1px 5px', borderRadius: 4 }}>{token}</code> {desc}</span>
             ))}
           </div>
-          <p style={{ marginTop: 8 }}>يُمنع &lt;script&gt; والأحداث التفاعلية؛ تُحذف تلقائياً عند الرفع. يجب أن يحتوي الملف على رمز واحد على الأقل.</p>
+          <p style={{ marginTop: 8 }}>
+            {'في قالب HTML يُمنع <script> والأحداث التفاعلية؛ تُحذف تلقائياً عند الرفع. في قالب Word: ضع كل رمز في فقرة مستقلة، ورموز الجداول ({{items}} / {{totals}} / {{karat_summary}}) تستبدل فقرتها كاملة بجدول جاهز. يجب أن يحتوي الملف على رمز واحد على الأقل.'}
+          </p>
         </details>
       </div>
     </section>
@@ -204,10 +258,10 @@ function UploadBox({ onUploaded }) {
 }
 
 // ---------------------------------------------------------------------------
-// The designer: the spec form on one side and the live sample preview on the
-// other; every change re-renders the invoice with sample data.
+// The designer: ready presets, the spec form on one side and the live sample
+// preview on the other; every change re-renders the invoice with sample data.
 // ---------------------------------------------------------------------------
-function DesignerTab({ actor, templates, navigate, editTarget, onEditConsumed }) {
+function DesignerTab({ actor, templates, navigate, editTarget, duplicateTarget, onConsumed }) {
   const toast = useToast()
   const [form, setForm] = useState(EMPTY_FORM)
   const [editing, setEditing] = useState(null)
@@ -221,10 +275,11 @@ function DesignerTab({ actor, templates, navigate, editTarget, onEditConsumed })
 
   // Live preview with a short debounce so typing stays smooth.
   useEffect(() => {
+    const spec = { ...form, marginMm: form.marginMm === '' ? undefined : Number(form.marginMm) }
     const timer = setTimeout(async () => {
       setPreviewBusy(true)
       try {
-        const res = await ipc('invoices', 'preview', { spec: form })
+        const res = await ipc('invoices', 'preview', { spec })
         setPreviewHtml(res.html)
         setPreviewPaper(res.paper || 'a5')
         setError(null)
@@ -234,15 +289,25 @@ function DesignerTab({ actor, templates, navigate, editTarget, onEditConsumed })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form])
 
-  // A template opened for editing from the list loads into the form once.
+  // A template opened for editing loads into the form once.
   useEffect(() => {
     if (!editTarget) return
-    setForm({ ...EMPTY_FORM, ...(editTarget.spec || {}), name: editTarget.name })
+    setForm({ ...EMPTY_FORM, ...(editTarget.spec || {}), marginMm: (editTarget.spec && editTarget.spec.marginMm) || '', name: editTarget.name })
     setEditing({ id: editTarget.id, version: editTarget.version })
     setError(null)
-    onEditConsumed()
+    onConsumed()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editTarget])
+
+  // A template chosen for duplication starts a fresh design from its spec.
+  useEffect(() => {
+    if (!duplicateTarget) return
+    setForm({ ...EMPTY_FORM, ...(duplicateTarget.spec || {}), marginMm: (duplicateTarget.spec && duplicateTarget.spec.marginMm) || '', name: `${duplicateTarget.name} — نسخة` })
+    setEditing(null)
+    setError(null)
+    onConsumed()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [duplicateTarget])
 
   useEffect(() => {
     const paper = PAPER_PX[previewPaper] || PAPER_PX.a5
@@ -252,12 +317,19 @@ function DesignerTab({ actor, templates, navigate, editTarget, onEditConsumed })
 
   function patch(next) { setForm(prev => ({ ...prev, ...next })) }
 
+  function applyPreset(preset) {
+    setForm({ ...EMPTY_FORM, ...preset.spec })
+    setEditing(null)
+    setError(null)
+  }
+
   async function save(setDefault) {
     if (!String(form.name || '').trim()) { setError({ message: 'أدخل اسم القالب قبل الحفظ' }); return }
     setSaving(true)
     setError(null)
     try {
-      const payload = { spec: form, setDefault }
+      const spec = { ...form, marginMm: form.marginMm === '' ? undefined : Number(form.marginMm) }
+      const payload = { spec, setDefault }
       if (editing) { payload.id = editing.id; payload.version = editing.version }
       const saved = await ipc('invoices', 'saveTemplate', payload)
       setEditing({ id: saved.id, version: saved.version })
@@ -287,6 +359,18 @@ function DesignerTab({ actor, templates, navigate, editTarget, onEditConsumed })
         </div>
         <div className="panel-body stack-sm">
           <InlineError error={error} />
+          {!editing ? (
+            <fieldset className="stack-sm" style={{ border: 0, padding: 0, margin: 0 }}>
+              <legend className="muted small">ابدأ من قالب جاهز (اختياري)</legend>
+              <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                {PRESET_CHIPS.map(preset => (
+                  <button key={preset.id} type="button" className="btn btn-secondary btn-sm" onClick={() => applyPreset(preset)}>
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
           <Field label="اسم القالب" required hint="يظهر في قائمة اختيار القالب عند الطباعة">
             <input className="input" value={form.name} onChange={e => patch({ name: e.target.value })} maxLength={60} data-autofocus />
           </Field>
@@ -303,6 +387,11 @@ function DesignerTab({ actor, templates, navigate, editTarget, onEditConsumed })
                 <option value="1.15">كبير</option>
               </select>
             </Field>
+            <Field label="هوامش الورق">
+              <select className="select" value={String(form.marginMm ?? '')} onChange={e => patch({ marginMm: e.target.value === '' ? undefined : e.target.value })}>
+                {MARGINS.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+              </select>
+            </Field>
             <Field label="عنوان الفاتورة">
               <input className="input" value={form.title} onChange={e => patch({ title: e.target.value })} maxLength={40} />
             </Field>
@@ -314,7 +403,8 @@ function DesignerTab({ actor, templates, navigate, editTarget, onEditConsumed })
             <legend className="muted small">أقسام الفاتورة</legend>
             {SECTIONS.map(section => (
               <label key={section.key} className="checkbox">
-                <input type="checkbox" checked={form[section.key] !== false} onChange={e => patch({ [section.key]: e.target.checked })} />
+                <input type="checkbox" checked={Boolean(form[section.key])}
+                  onChange={e => patch({ [section.key]: e.target.checked })} />
                 {section.label}
               </label>
             ))}
