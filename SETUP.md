@@ -24,7 +24,12 @@ if (!(Test-Path server/license-config.cjs)) {
 
 ```powershell
 npm --prefix tooling run setup-build   # مرة واحدة: يثبت electron وelectron-builder
+# عرّف عنوان خدمة التراخيص والمفتاح القابل للنشر (أو أنشئ server/license-config.cjs)
+$env:SIYAGHA_LICENSE_URL = 'https://<project>.supabase.co'
+$env:SIYAGHA_LICENSE_PUBLIC_KEY = 'sb_publishable_...'
 node tooling/build.cjs                 # ينتج release/Siyagha-Desktop-Setup-x64.exe
 ```
+
+المثبّت يعرض اتفاقية الاستخدام والترخيص (`build/license.txt`، ونسختها `LICENSE-AR.md`) ولا يبدأ نسخ الملفات قبل الموافقة عليها وإدخال كود ترخيص صالح يُتحقق منه عبر خدمة التراخيص. في التثبيت الصامت مرّر `/LICENSEKEY=<الكود>`. يُحفظ الكود المعلّق في `%APPDATA%\Siyagha\security\install-license.json` ثم يعيد التطبيق التحقق منه أونلاين عند أول تشغيل قبل اعتماده وتشفيره عبر `safeStorage` وحذف الملف المعلّق، ويطلب كود الترخيص عند التشغيل إذا لم يكن الترخيص صالحاً. تظهر شاشة سبلاش بهوية «صياغة» أثناء بدء التشغيل.
 
 الإصدار الرسمي يُبنى ويُنشر آلياً عبر GitHub Actions عند الدمج في `main` (راجع `.github/workflows/release.yml`)، ويتحقق من النسخة المحزّبة بوضع `--p0-test` قبل النشر. وسم الإصدار مشتق من `version` في `package.json`، ولتجاوز الوسم شغّل السير يدوياً من تبويب Actions مع تحديد وسم جديد.

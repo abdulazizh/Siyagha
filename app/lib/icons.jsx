@@ -48,9 +48,12 @@ const PATHS = {
 // The brand mark used by the prototype shell: a cut gem, 40x46.
 export function BrandMark({ className = 'brandmark' }) {
   return (
-    <svg className={className} viewBox="0 0 40 46" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-      <path d="M4 15 12 4h16l8 11-16 27ZM4 15h32M12 4l8 38L28 4" />
-      <path d="M7 41h26" strokeOpacity=".5" />
+    <svg className={className} viewBox="0 0 120 96" role="img" aria-label="صياغة">
+      <polygon fill="#8EA6CC" points="54,22 96,22 96,36 68,36" />
+      <polygon fill="#F7F6F3" points="54,22 68,36 68,60 54,60" />
+      <polygon fill="#F7F6F3" points="96,22 110,36 110,74 96,60" />
+      <polygon fill="#D96B4A" points="12,60 96,60 110,74 26,74" />
+      <polygon fill="#D96B4A" points="32,48 46,34 46,60 32,60" />
     </svg>
   )
 }

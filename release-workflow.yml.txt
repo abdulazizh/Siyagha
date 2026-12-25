@@ -43,6 +43,9 @@ jobs:
         run: node tooling/build.cjs
         env:
           SIYAGHA_BUILD_TARGETS: nsis,dir
+          SIYAGHA_LICENSE_PRODUCT_ID: siyagha-web
+          SIYAGHA_LICENSE_URL: ${{ vars.SIYAGHA_LICENSE_URL || secrets.SIYAGHA_LICENSE_URL }}
+          SIYAGHA_LICENSE_PUBLIC_KEY: ${{ vars.SIYAGHA_LICENSE_PUBLIC_KEY || secrets.SIYAGHA_LICENSE_PUBLIC_KEY }}
 
       - name: فحص النسخة المحزّبة ذاتياً
         shell: pwsh
@@ -84,7 +87,7 @@ jobs:
 
           ### المرفقات
 
-          - **Siyagha-Desktop-Setup-x64.exe** — مثبّت ويندوز x64 (NSIS). غير موقّع رقمياً وقد يظهر تحذير SmartScreen عند أول تشغيل (اختر «معلومات أكثر» ثم «تشغيل على أي حال»). تُحفظ بيانات النسخة المثبتة في %APPDATA%\Siyagha منفصلة عن بيانات التطوير.
+          - **Siyagha-Desktop-Setup-x64.exe** — مثبّت ويندوز x64 (NSIS). غير موقّع رقمياً وقد يظهر تحذير SmartScreen عند أول تشغيل (اختر «معلومات أكثر» ثم «تشغيل على أي حال»). تُحفظ بيانات النسخة المثبتة في %APPDATA%\Siyagha منفصلة عن بيانات التطوير. يتطلب الموافقة على اتفاقية الاستخدام والترخيص وإدخال كود ترخيص صالح يُتحقق منه عبر الإنترنت قبل بدء التثبيت.
           - **Siyagha-Android-debug.apk** — حزمة أندرويد تجريبية ببنية تشخيصية للتقييم فقط (ليست نسخة إنتاج).
 
           ### التحقق قبل النشر
@@ -98,6 +101,7 @@ jobs:
           - قاعدة الكسر بالعيارات (21 و24) مع الصهر والخالص
           - نسخ احتياطي مشفّر بامتداد .sgbak مع رمز استرداد محلي
           - واجهة عربية RTL كاملة مع أدوار وصلاحيات وسجل تدقيق
+          - هوية بصرية محدّثة: أيقونات التطبيق والمثبّت، شاشة بدء، وبوابة تفعيل للترخيص
 
           > إصدار أولي للتقييم؛ يُنصح بتجربته على بيانات تجريبية فقط.
           '@ | Out-File -FilePath release-notes.md -Encoding utf8

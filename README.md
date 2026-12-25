@@ -16,11 +16,11 @@
 ## بناء مثبّت سطح المكتب (exe)
 
 1. متطلبات لمرة واحدة: `npm ci --legacy-peer-deps` ثم `npm ci --prefix tooling --legacy-peer-deps`.
-2. `npm run dist` داخل مجلد Siyagha: يبني واجهة Next إلى `out/`، يولّد الأيقونة من `out/icon-512.png` إلى `build/icon.ico` و`build/icon.png` (via `tooling/icon.cjs`)، ثم يغلّف التطبيق بـ Electron 45.8.2 (المثبّت عبر `npm --prefix tooling run setup-build`) بـ electron-builder.
-3. الناتج: `release/Siyagha-Desktop-Setup-x64.exe` (مثبّت NSIS x64 ينشئ اختصار سطح المكتب وقائمة ابدأ) ونسخة غير مثبتة في `release/win-unpacked/`.
+2. `npm run dist` داخل مجلد Siyagha: يبني واجهة Next إلى `out/`، ثم يغلّف التطبيق بـ Electron 45.8.2 (المثبّت عبر `npm --prefix tooling run setup-build`) بـ electron-builder. يولّد `tooling/build.cjs` الأيقونات وأصول المثبّت من شعارات `brand/` عبر `tooling/icon.cjs` (`build/icon.ico` و`build/icon.png` و`installerSidebar.bmp` و`installerHeader.bmp`)، ويلزم تهيئة خدمة التراخيص عبر `SIYAGHA_LICENSE_URL` و`SIYAGHA_LICENSE_PUBLIC_KEY` أو `server/license-config.cjs` (راجع [SETUP.md](SETUP.md)).
+3. الناتج: `release/Siyagha-Desktop-Setup-x64.exe` (مثبّت NSIS x64 بشاشة اتفاقية الاستخدام وبوابة كود الترخيص، وينشئ اختصار سطح المكتب وقائمة ابدأ) ونسخة غير مثبتة في `release/win-unpacked/`.
 4. فحص الحزمة بعد البناء: `release\win-unpacked\Siyagha.exe --p0-test` يكتب النتيجة في `evidence/packaged/smoke.json`.
 
-المثبّت غير موقّع رقمياً وقد يظهر تحذير SmartScreen. بيانات النسخة المثبتة في `%APPDATA%\Siyagha` وهي منفصلة عن بيانات الويب التطويرية. لا يتضمن هذا المسار بوابة التفعيل أو التحديث التلقائي.
+المثبّت غير موقّع رقمياً وقد يظهر تحذير SmartScreen. بيانات النسخة المثبتة في `%APPDATA%\Siyagha` وهي منفصلة عن بيانات الويب التطويرية. لا يتضمن هذا المسار التحديث التلقائي؛ ويتطلب التثبيت موافقة على [اتفاقية الاستخدام والترخيص](LICENSE-AR.md) وكود ترخيص صالحاً يُتحقق منه عبر خدمة التراخيص. عند بدء التطبيق تظهر شاشة سبلاش ثم بوابة التفعيل إن لم يكن الترخيص صالحاً.
 
 ## التحقق البرمجي
 
@@ -31,7 +31,7 @@
 
 ## الإصدار
 
-- عند كل دمج في `main` يبني [سير العمل](.github/workflows/release.yml) على GitHub Actions (ويندوز x64) المثبّت `Siyagha-Desktop-Setup-x64.exe`، يفحص النسخة المحزّبة ذاتياً بوضع `--p0-test` ثم ينشر إصداراً بوسم مشتق من `version` في `package.json` (v0.0.1 حالياً) مع المثبّت وحزمة أندرويد تجريبية. يتخطى النشر إذا وُجد إصدار بنفس الوسم، ولتغيير الوسم شغّل السير يدوياً من تبويب Actions مع تحديده.
+- عند كل دمج في `main` يبني [سير العمل](.github/workflows/release.yml) على GitHub Actions (ويندوز x64) المثبّت `Siyagha-Desktop-Setup-x64.exe`، يفحص النسخة المحزّبة ذاتياً بوضع `--p0-test` ثم ينشر إصداراً بوسم مشتق من `version` في `package.json` (v0.0.1 حالياً) مع المثبّت وحزمة أندرويد تجريبية. يتطلب البناء تعريف `SIYAGHA_LICENSE_URL` و`SIYAGHA_LICENSE_PUBLIC_KEY` كمتغيرات مستودع (أو أسرار)، وإلا يفشل البناء برسالة واضحة. يتخطى النشر إذا وُجد إصدار بنفس الوسم، ولتغيير الوسم شغّل السير يدوياً من تبويب Actions مع تحديده.
 - لبناء المثبّت محلياً على ويندوز بعد `npm ci` و`npm run build`: نفّذ `npm --prefix tooling run setup-build` مرة واحدة لتثبيت أدوات التغليف، ثم `node tooling/build.cjs` (الناتج في `release/`). يستخدم البناء نسخة Electron المثبّتة عبر `setup-build` (45.8.2)، ولا يلجأ إلى `tooling/runtime37` القديم إلا إذا لم تكن نسخة Electron مثبّتة.
 
 ## قاعدة الكسر (تحديث 16 كانون الأول 2026)

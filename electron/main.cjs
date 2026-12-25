@@ -13,6 +13,7 @@ const { AppError, fail, publicError } = require('../core/errors.cjs')
 const { inspectBackupFile } = require('../infrastructure/backup.cjs')
 const { labelsHtml, reportHtml, escapeHtml } = require('../infrastructure/print.cjs')
 const { exportRows, csvText, xlsxBuffer } = require('../infrastructure/export.cjs')
+const { LicenseManager } = require('../server/license-manager.cjs')
 
 const SMOKE = process.argv.includes('--p0-test')
 const UIAUDIT = process.argv.includes('--ui-audit')
@@ -29,6 +30,10 @@ else if (SMOKE) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 's
 else if (UIAUDIT) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'siyagha-ui-audit-')))
 
 let mainWindow = null
+let splashWindow = null
+let licenseWindow = null
+let licenseManager = null
+let resolveLicense = null
 let host = null
 let tmpTokens = new Map()
 let dirty = false
@@ -133,6 +138,133 @@ async function recoverySecret() {
     await protectSecret(secret, 'recovery.key')
   }
   return secret
+}
+
+function securityDir() {
+  const dir = path.join(app.getPath('userData'), 'security')
+  fs.mkdirSync(dir, { recursive: true })
+  return dir
+}
+
+// ---------------------------------------------------------------------------
+// License gate and splash screen
+// ---------------------------------------------------------------------------
+
+function createLicenseManager() {
+  if (!licenseManager) {
+    licenseManager = new LicenseManager({
+      directory: securityDir(),
+      safeStorage,
+      version: app.getVersion(),
+    })
+  }
+  return licenseManager
+}
+
+function registerLicenseIpc() {
+  const isLicenseWindow = event => Boolean(licenseWindow && !licenseWindow.isDestroyed() && event.sender === licenseWindow.webContents)
+  ipcMain.handle('license:status', event => {
+    if (!isLicenseWindow(event)) return { valid: false, reason: 'طلب غير موثوق' }
+    const status = createLicenseManager().status
+    return { valid: Boolean(status && status.valid), reason: (status && status.reason) || '' }
+  })
+  ipcMain.handle('license:activate', async (event, payload) => {
+    if (!isLicenseWindow(event)) return { valid: false, reason: 'طلب غير موثوق' }
+    const key = payload && typeof payload.key === 'string' ? payload.key : ''
+    const manager = createLicenseManager()
+    const result = await manager.activate(key)
+    if (result && result.valid) {
+      try { fs.rmSync(path.join(securityDir(), 'install-license.json'), { force: true }) } catch { /* ignore */ }
+      const win = licenseWindow
+      if (resolveLicense) { const done = resolveLicense; resolveLicense = null; done(true) }
+      if (win && !win.isDestroyed()) win.close()
+    }
+    return result || { valid: false, reason: 'تعذر تفعيل الترخيص.' }
+  })
+  ipcMain.handle('license:quit', event => {
+    if (!isLicenseWindow(event)) return false
+    if (licenseWindow && !licenseWindow.isDestroyed()) licenseWindow.close()
+    return true
+  })
+}
+
+function createSplash() {
+  const win = new BrowserWindow({
+    width: 480, height: 320, frame: false, resizable: false, movable: true, center: true,
+    show: false, alwaysOnTop: true, skipTaskbar: true, backgroundColor: '#14213D', title: 'صياغة',
+    ...(fs.existsSync(windowIcon) ? { icon: windowIcon } : {}),
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false },
+  })
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', event => event.preventDefault())
+  win.loadFile(path.join(__dirname, 'splash.html'), { query: { v: app.getVersion() } })
+  win.once('ready-to-show', () => { if (!win.isDestroyed()) win.show() })
+  return win
+}
+
+function closeSplash() {
+  if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close()
+  splashWindow = null
+}
+
+function promptForLicense(initial) {
+  closeSplash()
+  return new Promise(resolve => {
+    if (licenseWindow && !licenseWindow.isDestroyed()) { licenseWindow.focus(); resolve(false); return }
+    resolveLicense = resolve
+    licenseWindow = new BrowserWindow({
+      width: 560, height: 690, minWidth: 520, minHeight: 650, resizable: false, maximizable: false, frame: false,
+      show: false, backgroundColor: '#14213D', title: 'تفعيل ترخيص صياغة',
+      ...(fs.existsSync(windowIcon) ? { icon: windowIcon } : {}),
+      webPreferences: {
+        sandbox: true, contextIsolation: true, nodeIntegration: false,
+        devTools: !app.isPackaged,
+        preload: path.join(__dirname, 'license-preload.cjs'),
+      },
+    })
+    licenseWindow.setMenuBarVisibility(false)
+    licenseWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    licenseWindow.webContents.on('will-navigate', event => event.preventDefault())
+    licenseWindow.once('ready-to-show', () => { if (licenseWindow && !licenseWindow.isDestroyed()) licenseWindow.show() })
+    licenseWindow.on('closed', () => {
+      licenseWindow = null
+      if (resolveLicense) { const done = resolveLicense; resolveLicense = null; done(false) }
+    })
+    licenseWindow.loadFile(path.join(__dirname, 'activate.html'), { query: { reason: (initial && initial.reason) || '' } })
+  })
+}
+
+async function ensureLicense() {
+  if (SMOKE || UIAUDIT) return true
+  const manager = createLicenseManager()
+  const pendingFile = path.join(securityDir(), 'install-license.json')
+  let status = manager.status
+  let pendingReason = ''
+  if (fs.existsSync(pendingFile)) {
+    try {
+      const pending = JSON.parse(fs.readFileSync(pendingFile, 'utf8'))
+      const key = pending && typeof pending.key === 'string' ? pending.key : ''
+      if (key) {
+        const result = await manager.adoptPending(key)
+        if (result && result.valid) {
+          try { fs.rmSync(pendingFile, { force: true }) } catch { /* ignore */ }
+          return true
+        }
+        if (result && !result.unavailable) {
+          pendingReason = result.reason || ''
+          try { fs.rmSync(pendingFile, { force: true }) } catch { /* ignore */ }
+        }
+      }
+    } catch (error) {
+      console.error('[license] pending activation check failed:', error && error.message)
+    }
+  }
+  try { status = await manager.validate() } catch (error) { status = { valid: false, reason: error.message } }
+  if (status && status.valid) return true
+  if (pendingReason && (!status || !status.reason)) status = { valid: false, reason: pendingReason }
+  const activated = await promptForLicense(status || { valid: false })
+  if (!activated) { app.quit(); return false }
+  return true
 }
 
 async function openHost() {
@@ -833,17 +965,34 @@ async function start() {
     if (!file) return new Response(null, { status: 404 })
     return new Response(file.data, { headers: { 'Content-Type': file.type, 'Content-Security-Policy': policy, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' } })
   })
+  registerLicenseIpc()
+  const showSplash = !SMOKE && !UIAUDIT
+  let splashShownAt = Date.now()
+  if (showSplash) {
+    try { splashWindow = createSplash() } catch { splashWindow = null }
+    splashShownAt = Date.now()
+  }
+  const licensed = await ensureLicense()
+  if (!licensed) { closeSplash(); return }
+  if (showSplash && !splashWindow) {
+    try { splashWindow = createSplash() } catch { splashWindow = null }
+    splashShownAt = Date.now()
+  }
   try {
     await openHost()
   } catch (error) {
+    closeSplash()
     dialog.showErrorBox('صياغة', error && error.message ? error.message : 'تعذّر فتح قاعدة البيانات')
     app.exit(1)
     return
   }
   registerIpc()
-  mainWindow = createWindow(!SMOKE && !UIAUDIT, path.join(__dirname, 'preload.cjs'))
+  mainWindow = createWindow(false, path.join(__dirname, 'preload.cjs'))
   mainWindow.on('closed', () => { mainWindow = null })
-  app.on('second-instance', () => { if (mainWindow && !mainWindow.isDestroyed()) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus() } })
+  app.on('second-instance', () => {
+    const win = mainWindow || licenseWindow
+    if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.focus() }
+  })
   app.on('window-all-closed', () => app.quit())
   app.on('activate', () => { if (!mainWindow && !SMOKE && !quitting) { mainWindow = createWindow(true, path.join(__dirname, 'preload.cjs')); mainWindow.loadURL(home) } })
 
@@ -854,6 +1003,12 @@ async function start() {
   }
 
   await mainWindow.loadURL(home)
+  if (showSplash) {
+    const remaining = 1100 - (Date.now() - splashShownAt)
+    if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining))
+    closeSplash()
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show()
+  }
 
   // Best effort checks at open: external backup due and last backup status.
   backupTick().catch(() => {})
@@ -863,6 +1018,7 @@ async function start() {
   app.on('before-quit', event => {
     if (quitting) return
     event.preventDefault()
+    closeSplash()
     if (shutdownStarted) return
     shutdownStarted = true
     ;(async () => {

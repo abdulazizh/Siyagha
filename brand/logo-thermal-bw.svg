@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 96" role="img" aria-label="Siyagha Thermal Print">
+  <polygon fill="#000000" points="54,22 96,22 96,36 68,36"/>
+  <polygon fill="#000000" points="54,22 68,36 68,60 54,60"/>
+  <polygon fill="#000000" points="96,22 110,36 110,74 96,60"/>
+  <polygon fill="#000000" points="12,60 96,60 110,74 26,74"/>
+  <polygon fill="#000000" points="32,48 46,34 46,60 32,60"/>
+  <line stroke="#FFFFFF" stroke-width="2.4" x1="54" y1="22" x2="68" y2="36"/>
+  <line stroke="#FFFFFF" stroke-width="2.4" x1="96" y1="22" x2="96" y2="60"/>
+  <line stroke="#FFFFFF" stroke-width="2.4" x1="52" y1="60" x2="96" y2="60"/>
+  <line stroke="#FFFFFF" stroke-width="2.4" x1="96" y1="60" x2="112" y2="76"/>
+</svg>

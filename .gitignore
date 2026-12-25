@@ -71,6 +71,9 @@ backup/
 exports/
 uploads/
 logs/
+build/siyagha-activate.ps1
+build/installerSidebar.bmp
+build/installerHeader.bmp
 server/license-config.cjs
 server/seed-prototype.cjs
 tooling/_debug-key.cjs

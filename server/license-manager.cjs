@@ -57,25 +57,56 @@ class LicenseManager {
     return result;
   }
 
-  encryptionAvailable() {
-    return this.storage.isEncryptionAvailable() &&
-      this.storage.getSelectedStorageBackend?.() !== 'basic_text';
+  // Electron 44+ ships an async safeStorage API while older runtimes expose
+  // only the synchronous one. Support both and await whichever is present.
+  async encryptionAvailable() {
+    try {
+      if (typeof this.storage.isAsyncEncryptionAvailable === 'function') {
+        if (!(await this.storage.isAsyncEncryptionAvailable())) return false;
+      } else if (typeof this.storage.isEncryptionAvailable === 'function') {
+        if (!this.storage.isEncryptionAvailable()) return false;
+      } else {
+        return false;
+      }
+      if (typeof this.storage.getSelectedStorageBackend === 'function' &&
+          this.storage.getSelectedStorageBackend() === 'basic_text') return false;
+      return true;
+    } catch { return false; }
   }
 
-  read() {
+  async encryptText(text) {
+    if (typeof this.storage.encryptStringAsync === 'function') {
+      return this.storage.encryptStringAsync(text);
+    }
+    return this.storage.encryptString(text);
+  }
+
+  async decryptText(data) {
+    if (typeof this.storage.decryptStringAsync === 'function') {
+      const value = await this.storage.decryptStringAsync(data);
+      return typeof value === 'string' ? value : value && value.result;
+    }
+    return this.storage.decryptString(data);
+  }
+
+  async read() {
     try {
-      if (!this.encryptionAvailable()) return null;
-      const local = JSON.parse(this.storage.decryptString(fs.readFileSync(this.file)));
+      if (!(await this.encryptionAvailable())) return null;
+      const plain = await this.decryptText(fs.readFileSync(this.file));
+      if (typeof plain !== 'string') return null;
+      const local = JSON.parse(plain);
       if (local.product_id !== config.productId || local.device_id !== this.deviceId ||
           typeof local.key !== 'string' || !local.key) return null;
       return local;
     } catch { return null; }
   }
 
-  write(local) {
-    if (!this.encryptionAvailable()) throw new Error('التخزين المشفّر غير متاح على هذا الجهاز.');
+  async write(local) {
+    if (!(await this.encryptionAvailable())) throw new Error('التخزين المشفّر غير متاح على هذا الجهاز.');
     const temporary = `${this.file}.tmp`;
-    fs.writeFileSync(temporary, this.storage.encryptString(JSON.stringify(local)), { mode: 0o600 });
+    const encrypted = await this.encryptText(JSON.stringify(local));
+    const data = Buffer.isBuffer(encrypted) ? encrypted : Buffer.from(encrypted);
+    fs.writeFileSync(temporary, data, { mode: 0o600 });
     fs.renameSync(temporary, this.file);
   }
 
@@ -115,7 +146,7 @@ class LicenseManager {
     };
   }
 
-  offlineStatus(local) {
+  async offlineStatus(local) {
     const now = this.now();
     const last = local.last_validated;
     const seen = local.last_seen;
@@ -133,11 +164,11 @@ class LicenseManager {
     if (now - last >= config.offlineGraceMs) {
       return { valid: false, reason: 'انتهت مهلة العمل دون إنترنت (7 أيام). اتصل بالإنترنت للتحقق من الترخيص.' };
     }
-    this.write({ ...local, last_seen: now });
+    await this.write({ ...local, last_seen: now });
     return this.publicStatus(local, true);
   }
 
-  saveVerified(key, response) {
+  async saveVerified(key, response) {
     // An omitted expiry is not equivalent to a permanent license.
     if (response.expires_at !== null && (typeof response.expires_at !== 'string' ||
         !/^\d{4}-\d{2}-\d{2}$/.test(response.expires_at) ||
@@ -150,8 +181,31 @@ class LicenseManager {
       devices_used: response.devices_used, max_devices: response.max_devices,
       last_validated: this.now(), last_seen: this.now(),
     };
-    this.write(local);
+    await this.write(local);
     return this.publicStatus(local);
+  }
+
+  // Confirm a key activated by the installer against the license server before
+  // trusting it. The installer's pending file is unauthenticated, so it is only
+  // treated as a key hint and must pass an online validation first.
+  adoptPending(key) {
+    return this.exclusive(async () => {
+      if (typeof key !== 'string' || !key.trim() || key.trim().length > 256) {
+        return { valid: false, reason: 'أدخل كود ترخيص صالحاً.' };
+      }
+      if (!(await this.encryptionAvailable())) return { valid: false, reason: 'التخزين المشفّر غير متاح على هذا الجهاز.' };
+      const normalized = key.trim().toUpperCase();
+      const response = await this.request('validate', { key: normalized });
+      if (response.unavailable) {
+        return { valid: false, unavailable: true, reason: response.error || 'تعذر الاتصال بخادم التراخيص. تحقق من اتصال الإنترنت.' };
+      }
+      if (response.valid !== true) {
+        return { valid: false, reason: response.error || 'كود الترخيص غير صالح أو غير مفعّل لهذا الجهاز.' };
+      }
+      try { this.status = await this.saveVerified(normalized, response); }
+      catch (error) { return { valid: false, reason: error.message }; }
+      return this.status;
+    });
   }
 
   activate(key) {
@@ -159,11 +213,11 @@ class LicenseManager {
       if (typeof key !== 'string' || !key.trim() || key.trim().length > 256) {
         return { valid: false, reason: 'أدخل مفتاح ترخيص صالحاً.' };
       }
-      if (!this.encryptionAvailable()) return { valid: false, reason: 'التخزين المشفّر غير متاح على هذا الجهاز.' };
+      if (!(await this.encryptionAvailable())) return { valid: false, reason: 'التخزين المشفّر غير متاح على هذا الجهاز.' };
       key = key.trim().toUpperCase();
       const response = await this.request('activate', { key });
       if (response.success !== true) return { valid: false, reason: response.error || 'تعذر تفعيل الترخيص.' };
-      try { this.status = this.saveVerified(key, response); }
+      try { this.status = await this.saveVerified(key, response); }
       catch (error) { return { valid: false, reason: error.message }; }
       return this.status;
     });
@@ -171,14 +225,14 @@ class LicenseManager {
 
   validate() {
     return this.exclusive(async () => {
-      const local = this.read();
+      const local = await this.read();
       if (!local) return (this.status = fs.existsSync(this.file)
         ? { valid: false, reason: 'تعذر قراءة بيانات الترخيص. أعد التفعيل.' }
         : { valid:false });
       const response = await this.request('validate', { key: local.key });
       try {
-        if (response.unavailable) this.status = this.offlineStatus(local);
-        else if (response.valid === true) this.status = this.saveVerified(local.key, response);
+        if (response.unavailable) this.status = await this.offlineStatus(local);
+        else if (response.valid === true) this.status = await this.saveVerified(local.key, response);
         else {
           // Persist revocation: a later disconnected launch must not revive the cached license.
           if (response.valid === false) fs.rmSync(this.file, { force: true });
@@ -191,7 +245,7 @@ class LicenseManager {
 
   deactivate() {
     return this.exclusive(async () => {
-      const local = this.read();
+      const local = await this.read();
       if (local) {
         const response = await this.request('deactivate', { key: local.key });
         if (response.success !== true) return { success: false, reason: response.error || 'تعذر إلغاء التفعيل. حاول عند توفر الإنترنت.' };

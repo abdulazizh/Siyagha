@@ -117,7 +117,7 @@ a { color: inherit; }
 }
 .app-shell.is-collapsed .sidebar { flex-basis: var(--sidebar-w-collapsed); width: var(--sidebar-w-collapsed); }
 .brand { display: flex; align-items: center; gap: 8px; padding: 4px 8px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.11); }
-.brandmark { width: 32px; height: 36px; flex: none; color: var(--accent); }
+.brandmark { width: 36px; height: 30px; flex: none; }
 .sidebar-shop-logo { width: 42px; height: 42px; flex: none; object-fit: contain; background: #fff; border-radius: 6px; padding: 2px; }
 .is-collapsed .sidebar-shop-logo { width: 34px; height: 34px; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.6; min-width: 0; }
@@ -370,8 +370,8 @@ input[type="date"].input, input[type="date"].select { direction: ltr; text-align
 .auth-card { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 16px; }
 .auth-card h1 { font-size: 26px; }
 .auth-brand { display: flex; align-items: center; gap: 10px; color: var(--ink); margin-bottom: 8px; }
-.auth-brand .brand-mark { border-color: var(--accent-strong); }
-.auth-brand .brand-mark::after { border-color: var(--accent-strong); }
+.auth-brand .brand-mark-img { width: 38px; height: 38px; border-radius: 9px; flex: none; display: block; }
+.auth-aside .auth-brand .brand-mark-img { width: 50px; height: 40px; border-radius: 0; }
 .auth-brand strong { font-size: 18px; letter-spacing: 0.4px; }
 .auth-aside { background: var(--sidebar); color: var(--sidebar-ink); padding: 48px 44px; display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden; }
 .auth-aside::after { content: ''; position: absolute; inset-inline-end: -120px; bottom: -120px; width: 380px; height: 380px; border: 1px solid rgba(198, 164, 106, 0.28); border-radius: 50%; pointer-events: none; }

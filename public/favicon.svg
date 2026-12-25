@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Siyagha">
+  <rect width="64" height="64" rx="12" fill="#14213D"/>
+  <g transform="translate(1.5, 8) scale(0.5)">
+    <polygon fill="#8EA6CC" points="54,22 96,22 96,36 68,36"/>
+    <polygon fill="#F7F6F3" points="54,22 68,36 68,60 54,60"/>
+    <polygon fill="#F7F6F3" points="96,22 110,36 110,74 96,60"/>
+    <polygon fill="#D96B4A" points="12,60 96,60 110,74 26,74"/>
+    <polygon fill="#D96B4A" points="32,48 46,34 46,60 32,60"/>
+  </g>
+</svg>

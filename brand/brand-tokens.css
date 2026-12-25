@@ -1,0 +1,42 @@
+/* Siyagha — Design 14 Brand Tokens */
+:root {
+  --brand-bg: #F7F6F3;
+  --brand-surface: #FFFFFF;
+  --brand-surface-alt: #EFEDE8;
+  --brand-midnight: #14213D;
+  --brand-slate: #425B84;
+  --brand-copper: #C85A3A;
+  --brand-copper-hover: #AE4B2F;
+  --brand-stone: #F7F6F3;
+  --brand-muted: #4A5568;
+  --brand-border: #DEDCD6;
+  --brand-border-strong: #14213D;
+
+  /* Logo polygon fills (Light) */
+  --mark-slate: #425B84;
+  --mark-navy: #14213D;
+  --mark-copper: #C85A3A;
+
+  /* Typography */
+  --font-arabic: 'IBM Plex Sans Arabic', sans-serif;
+  --font-latin: 'Inter', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+[data-theme="dark"] {
+  --brand-bg: #14213D;
+  --brand-surface: #1B2C50;
+  --brand-surface-alt: #101B33;
+  --brand-slate: #8EA6CC;
+  --brand-copper: #D96B4A;
+  --brand-copper-hover: #E47A5A;
+  --brand-text: #F7F6F3;
+  --brand-muted: #B8C7E0;
+  --brand-border: rgba(142, 166, 204, 0.26);
+  --brand-border-strong: rgba(247, 246, 243, 0.42);
+
+  /* Logo polygon fills (Dark) */
+  --mark-slate: #8EA6CC;
+  --mark-navy: #F7F6F3;
+  --mark-copper: #D96B4A;
+}

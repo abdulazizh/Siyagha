@@ -34,6 +34,40 @@ test('Lifetime activation, restart, offline limit and revocation',async()=>{
  }finally{fs.rmSync(directory,{recursive:true,force:true})}
 })
 
+test('Async safeStorage and installer pending key must validate online',async()=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'sg-license-async-'))
+ let fetchCalls=0,reply={valid:false,error:'License not found'}
+ const storage={
+  isAsyncEncryptionAvailable:async()=>true,
+  encryptStringAsync:async text=>Buffer.from('enc:'+text,'utf8'),
+  decryptStringAsync:async buffer=>{
+   const text=buffer.toString('utf8')
+   if(!text.startsWith('enc:'))throw Error('not encrypted')
+   return {result:text.slice(4)}
+  }
+ }
+ const create=()=>new manager.LicenseManager({directory,identity:'test',safeStorage:storage,
+  fetchImpl:async(url,options)=>{
+   fetchCalls++
+   expect(url).toMatch(/\/functions\/v1\/validate$/)
+   expect(JSON.parse(options.body).key).toBe('KEY-01')
+   return Response.json(reply)
+  }})
+ try{
+  const installed=create()
+  expect((await installed.adoptPending('key-01')).valid).toBe(false)
+  expect(fetchCalls).toBe(1)
+  expect(fs.existsSync(path.join(directory,'license.dat'))).toBe(false)
+  reply={valid:true,expires_at:null,customer:'Shop',tier:'pro',devices_used:1,max_devices:1}
+  expect((await installed.adoptPending('key-01')).valid).toBe(true)
+  expect(fetchCalls).toBe(2)
+  expect(fs.readFileSync(path.join(directory,'license.dat'),'utf8').startsWith('enc:')).toBe(true)
+  const app=create()
+  expect((await app.validate()).valid).toBe(true)
+  expect(fetchCalls).toBe(3)
+ }finally{fs.rmSync(directory,{recursive:true,force:true})}
+})
+
 test('locked server blocks APIs until local activation',async()=>{
  const server=http.createServer()
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
