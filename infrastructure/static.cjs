@@ -6,7 +6,7 @@ function lookup(code){
  const r=fixture.find(x=>x.code===code)
  return r?{code,k:r.k,weight:grams(mg(r.gross)-mg(r.other))}:null
 }
-const mime={'.docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','.html':'text/html; charset=utf-8','.css':'text/css','.woff2':'font/woff2','.js':'text/javascript','.png':'image/png','.webmanifest':'application/manifest+json','.txt':'text/plain'}
+const mime={'.docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','.html':'text/html; charset=utf-8','.css':'text/css','.woff2':'font/woff2','.js':'text/javascript','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon','.webmanifest':'application/manifest+json','.txt':'text/plain'}
 function asset(url){
  let name
  try {name=decodeURIComponent(url.pathname)}catch{return null}

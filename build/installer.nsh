@@ -1,4 +1,4 @@
-; Siyagha installer customizations for electron-builder NSIS:
+﻿; Siyagha installer customizations for electron-builder NSIS:
 ;   1. Terms of use page comes from nsis.license (build/license.txt).
 ;   2. A license-code page validates the code online before installation starts.
 ;   3. Silent installs require /LICENSEKEY=<code> and are verified up front.
@@ -27,7 +27,7 @@
     ${EndIf}
     ${If} ${Silent}
       ${If} $SiyaghaLicenseKey == ""
-        MessageBox MB_ICONSTOP|MB_OK "لا يمكن التثبيت الصامت دون كود الترخيص. استخدم /LICENSEKEY=الكود."
+        MessageBox MB_ICONSTOP|MB_OK|MB_RTLREADING|MB_RIGHT "لا يمكن التثبيت الصامت دون كود الترخيص. استخدم /LICENSEKEY=الكود."
         SetErrorLevel 2
         Quit
       ${EndIf}
@@ -51,22 +51,35 @@
     ${If} $SiyaghaLicensePageDialog == error
       Abort
     ${EndIf}
+    ; Right-to-left layout for Arabic.
+    System::Call 'user32::GetWindowLong(p $SiyaghaLicensePageDialog, i -20) i .r0'
+    IntOp $0 $0 | 0x00500000
+    System::Call 'user32::SetWindowLong(p $SiyaghaLicensePageDialog, i -20, i r0)'
     ${NSD_CreateLabel} 0 0 100% 28u "يتطلب تشغيل «صياغة» كود ترخيص صالحاً. يتم التحقق من الكود عبر الإنترنت قبل بدء التثبيت، ولا يمكن إكمال التثبيت بدونه."
     Pop $0
+    System::Call 'user32::GetWindowLong(p r0, i -20) i .r1'
+    IntOp $1 $1 | 0x00100000
+    System::Call 'user32::SetWindowLong(p r0, i -20, i r1)'
     ${NSD_CreateLabel} 0 36u 100% 12u "كود الترخيص:"
     Pop $0
+    System::Call 'user32::GetWindowLong(p r0, i -20) i .r1'
+    IntOp $1 $1 | 0x00100000
+    System::Call 'user32::SetWindowLong(p r0, i -20, i r1)'
     ${NSD_CreateText} 0 50u 100% 14u "$SiyaghaLicenseKey"
     Pop $SiyaghaLicensePageHandle
     ${NSD_SetFocus} $SiyaghaLicensePageHandle
     ${NSD_CreateLabel} 0 74u 100% 52u "الكود مرتبط بحاسوب المحل. انسخه كما وصلك من المورّد دون إضافة مسافات. يتطلب التحقق اتصالاً بالإنترنت."
     Pop $0
+    System::Call 'user32::GetWindowLong(p r0, i -20) i .r1'
+    IntOp $1 $1 | 0x00100000
+    System::Call 'user32::SetWindowLong(p r0, i -20, i r1)'
     nsDialogs::Show
   FunctionEnd
 
   Function SiyaghaLicensePageLeave
     ${NSD_GetText} $SiyaghaLicensePageHandle $SiyaghaLicenseKey
     ${If} $SiyaghaLicenseKey == ""
-      MessageBox MB_ICONEXCLAMATION|MB_OK "أدخل كود الترخيص للمتابعة."
+      MessageBox MB_ICONEXCLAMATION|MB_OK|MB_RTLREADING|MB_RIGHT "أدخل كود الترخيص للمتابعة."
       Abort
     ${EndIf}
     ${If} $SiyaghaLicenseValidated == "1"
@@ -127,14 +140,14 @@
     ${If} $0 == ""
       StrCpy $0 "تعذر التحقق من كود الترخيص. تحقق من اتصال الإنترنت وحاول مرة أخرى."
     ${EndIf}
-    MessageBox MB_ICONSTOP|MB_OK "$0"
+    MessageBox MB_ICONSTOP|MB_OK|MB_RTLREADING|MB_RIGHT "$0"
     Pop $1
     Pop $0
   FunctionEnd
 
   !macro customInstall
     ${If} $SiyaghaLicenseValidated != "1"
-      MessageBox MB_ICONSTOP|MB_OK "لم يتم التحقق من كود الترخيص. أعد تشغيل المثبّت وأدخل كوداً صالحاً."
+      MessageBox MB_ICONSTOP|MB_OK|MB_RTLREADING|MB_RIGHT "لم يتم التحقق من كود الترخيص. أعد تشغيل المثبّت وأدخل كوداً صالحاً."
       Abort
     ${EndIf}
     ; License verification ends with installation; remove any pending key left by older builds.
