@@ -71,7 +71,7 @@ function handler(runtime,{origin,mobile=false,license}){
      }
      const data=JSON.parse(Buffer.concat(chunks).toString('utf8'))
      return send(200,await runtime.invoke(id,name,data))
-   }catch{send(400,{ok:false,error:{code:'INVALID_INPUT',message:'تعذّرت قراءة الطلب'}})}
+    }catch(e){ console.error('[http] request error', req.method, req.url, e && e.stack || e); send(400,{ok:false,error:{code:'INVALID_INPUT',message:'تعذّرت قراءة الطلب'}})}
  }
 }
 function startListener(server,host,port){

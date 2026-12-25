@@ -48,7 +48,15 @@ let printing = false
 let quitting = false
 let shutdownStarted = false
 
-const sessionState = { userId: null, locked: false, lastActivity: 0, lockMinutes: 10, username: null, unlockFailures: 0, unlockBlockedUntil: 0 }
+const desktopSessionState = { userId: null, locked: false, lastActivity: 0, lockMinutes: 10, username: null, unlockFailures: 0, unlockBlockedUntil: 0 }
+const sessionALS = new (require('node:async_hooks').AsyncLocalStorage)()
+const sessionState = new Proxy(desktopSessionState, {
+  get(target, prop){ const s=sessionALS.getStore()||desktopSessionState; return s[prop] },
+  set(target, prop, value){ const s=sessionALS.getStore()||desktopSessionState; s[prop]=value; return true },
+  deleteProperty(target, prop){ const s=sessionALS.getStore()||desktopSessionState; delete s[prop]; return true },
+  ownKeys(){ const s=sessionALS.getStore()||desktopSessionState; return Reflect.ownKeys(s) },
+  getOwnPropertyDescriptor(target, prop){ const s=sessionALS.getStore()||desktopSessionState; return Object.getOwnPropertyDescriptor(s, prop) }
+})
 
 function sessionDir(file) {
   const dir = path.join(app.getPath('userData'), 'security')
@@ -360,10 +368,8 @@ async function phoneInvoke(id,name,input={}){
     }
     if(state.mobile&&actor&&(!isSeller(actor)||actor.id!==device.id)){clearPhoneSession(state);fail('AUTH_REQUIRED','حساب البائع مطلوب')}
     // Run channel with phone session context for auth channels that mutate sessionState.
-    const prev=sessionState
-    sessionState=state
     let data
-    try{ data=await def.run({input,actor}) } finally { sessionState=prev }
+    data = await sessionALS.run(state, async () => await def.run({input,actor}))
     if(state.mobile&&data?.actor&&(!isSeller(data.actor)||data.actor.id!==device.id)){clearPhoneSession(state);fail('FORBIDDEN','استخدم حساب البائع')}
     if(state.mobile&&name==='auth:session')data.pairedUsername=device.username
     if(state.mobile&&name==='auth:session'&&data?.setupRequired)fail('FORBIDDEN','أكمل إعداد المحل من الحاسوب')
@@ -375,6 +381,7 @@ async function phoneInvoke(id,name,input={}){
     }
     return {ok:true,data}
   }catch(error){
+    console.error('[phone] invoke error', name, error && error.stack || error)
     return {ok:false,error:publicError(error)}
   }
 }
@@ -395,12 +402,11 @@ async function startPhoneServer(options){
 
 async function stopPhoneServer(){
   if(phoneMonitor){ clearInterval(phoneMonitor); phoneMonitor=null }
-  if(phoneNetwork){ try{ await phoneNetwork.idle() }catch{} }
   if(phoneServer){
     const s=phoneServer.server
     phoneServer=null
     phones?.setOrigin(undefined)
-    await new Promise(resolve=>{ try{s.close(()=>resolve())}catch{resolve()} })
+    await new Promise(resolve=>{ try{s.close(()=>resolve()); s.closeAllConnections?.()}catch{resolve()} })
   }
   for(const key of [...phoneSessions.keys()]) expirePhone(key)
 }
