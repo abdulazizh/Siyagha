@@ -106,9 +106,22 @@ function controller(rootDir, switchPhone, detect=networks, issue=certificate) {
   }
   return {
     status,
-    refresh(action,id){queue=queue.then(()=>update(action,id));return queue},
+    refresh(action,id){
+      const run = () => {
+        const work = update(action,id)
+        const timeout = new Promise((_,reject)=>setTimeout(()=>reject(new Error('Seller network operation timed out')),45000))
+        return Promise.race([work, timeout]).catch(async (e)=>{
+          await switchPhone(null).catch(()=>{})
+          active=null
+          error='تعذّر تشغيل خدمة الهاتف. تحقّق من الشبكة والشهادة والمنفذ 8443.' + (e && e.message ? ' ('+e.message+')' : '')
+          return status()
+        })
+      }
+      queue = queue.then(run, run)
+      return queue
+    },
     publicCA(){return active?fs.readFileSync(active.ca).toString('base64'):null},
-    idle(){return queue},
+    idle(){return queue.catch(()=>{})},
   }
 }
 module.exports={controller,networks,certificate,credentials}
