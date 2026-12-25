@@ -5,6 +5,7 @@ import { PageHeader, LoadingState, ErrorState, EmptyState, Modal, Field, WeightI
 import Icon from '../lib/icons'
 import Receiving from './Receiving'
 import { InventoryLabelCenter } from './Labels'
+import { BarcodePreview } from '../lib/labelpreview'
 
 // ---------------------------------------------------------------------------
 // V0.7 prototype parity (siyagha-prototype-v0.7.html → inventory()).
@@ -426,6 +427,24 @@ function ItemCardModal({ itemId, actor, catalog, onClose, onChanged, onPrint, on
   const countries = (catalog.data?.countries || []).filter(c => c.active || c.id === data?.countryId)
   const karats = (catalog.data?.karats || []).filter(k => k.active || k.karat === data?.karat)
 
+  // The barcode the shop scans: the internal scannable code first, then any
+  // other active scannable barcode, and the item code as the last resort.
+  const primaryBarcode = (data?.barcodes || []).find(bc => bc.active && bc.scannable && bc.type === 'INTERNAL')
+    || (data?.barcodes || []).find(bc => bc.active && bc.scannable)
+    || null
+  const displayBarcode = primaryBarcode ? primaryBarcode.value : (data?.itemCode || '')
+
+  // One click: the card (barcode + weights + facts) goes straight to the
+  // printer dialog, without passing through the label centre.
+  async function printCardNow() {
+    setError(null)
+    setBusy(true)
+    try {
+      const res = await ipc('inventory', 'printCard', { itemId })
+      toast.success(`فُتح حوار الطباعة لبطاقة القطعة ${res.itemCode || ''} — اختر الطابعة أو «حفظ كملف PDF».`)
+    } catch (e) { setError(e) } finally { setBusy(false) }
+  }
+
   function startAction(next) {
     setError(null)
     setAction(next)
@@ -497,6 +516,7 @@ function ItemCardModal({ itemId, actor, catalog, onClose, onChanged, onPrint, on
 
           <div className="row">
             <button type="button" className="btn btn-primary" onClick={onSell} disabled={busy || data.status !== 'AVAILABLE'}><Icon name="scan"/> إضافة للبيع</button>
+            <button type="button" className="btn btn-secondary" onClick={printCardNow} disabled={busy}><Icon name="print"/> طباعة البطاقة</button>
             {onPrint && data.status !== 'VOID' && <button type="button" className="btn btn-secondary" onClick={onPrint} disabled={busy}><Icon name="print"/> معاينة الملصق</button>}
             {canAdjust && data.status === 'AVAILABLE' && <>
               <button type="button" className="btn btn-secondary" onClick={() => startAction('edit')} disabled={busy || !catalog.data}><Icon name="edit"/> تعديل القطعة</button>
@@ -566,7 +586,16 @@ function ItemCardModal({ itemId, actor, catalog, onClose, onChanged, onPrint, on
             ))}
 
           <details className="extra-details">
-            <summary>تفاصيل إضافية (الباركودات والمبيعات)</summary>
+            <summary>تفاصيل الباركود والمبيعات</summary>
+            {displayBarcode ? (
+              <div className="preview-box" style={{ textAlign: 'center' }}>
+                <div style={{ width: '100%', maxWidth: 260, height: 44, margin: '0 auto' }}>
+                  <BarcodePreview code={displayBarcode} heightPx={44} />
+                </div>
+                <div className="code ltr" style={{ marginTop: 4, fontWeight: 700 }}>{displayBarcode}</div>
+                <div className="muted small">{primaryBarcode ? (primaryBarcode.type === 'INTERNAL' ? 'باركود داخلي قابل للمسح' : 'باركود المورد') : 'الرمز الداخلي — لا يوجد باركود نشط'}</div>
+              </div>
+            ) : null}
             {data.debt ? (
               <div className="preview-box">
                 <strong>حصة القطعة من الدين</strong>
