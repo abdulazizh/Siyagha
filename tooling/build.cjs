@@ -84,9 +84,6 @@ build({
      'database/**/*',
      'services/**/*',
      'infrastructure/**/*',
-     'server/license-manager.cjs',
-     'server/license-config.cjs',
-     'server/license-config.example.cjs',
      'out/**/*',
      'package.json'
    ],

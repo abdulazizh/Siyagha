@@ -1,8 +1,8 @@
 'use strict'
 // Builds the PowerShell helper that the NSIS installer runs to validate a
 // license key before any application files are copied. The helper uses the
-// same device identity algorithm as server/license-manager.cjs and leaves the
-// validated key in a pending file that the app re-checks online on first run.
+// same device identity algorithm as server/license-manager.cjs. License
+// verification happens only during installation; no key is stored for runtime.
 const fs = require('node:fs')
 const path = require('node:path')
 
@@ -14,7 +14,6 @@ function buildActivateScript(config) {
   return `$ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $msgFile = $env:SIYAGHA_LICENSE_MSG
-$outFile = $env:SIYAGHA_LICENSE_OUT
 
 function Fail([string]$message, [int]$code = 1) {
   try {
@@ -80,10 +79,6 @@ try {
     Fail $reason 1
   }
 
-  $dir = Split-Path -Parent $outFile
-  if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
-  $payload = @{ key = $key; activated_at = [DateTime]::UtcNow.ToString('o') } | ConvertTo-Json
-  [IO.File]::WriteAllText($outFile, $payload, (New-Object Text.UTF8Encoding($false)))
   exit 0
 } catch {
   $status = $null

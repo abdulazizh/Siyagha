@@ -185,29 +185,6 @@ class LicenseManager {
     return this.publicStatus(local);
   }
 
-  // Confirm a key activated by the installer against the license server before
-  // trusting it. The installer's pending file is unauthenticated, so it is only
-  // treated as a key hint and must pass an online validation first.
-  adoptPending(key) {
-    return this.exclusive(async () => {
-      if (typeof key !== 'string' || !key.trim() || key.trim().length > 256) {
-        return { valid: false, reason: 'أدخل كود ترخيص صالحاً.' };
-      }
-      if (!(await this.encryptionAvailable())) return { valid: false, reason: 'التخزين المشفّر غير متاح على هذا الجهاز.' };
-      const normalized = key.trim().toUpperCase();
-      const response = await this.request('validate', { key: normalized });
-      if (response.unavailable) {
-        return { valid: false, unavailable: true, reason: response.error || 'تعذر الاتصال بخادم التراخيص. تحقق من اتصال الإنترنت.' };
-      }
-      if (response.valid !== true) {
-        return { valid: false, reason: response.error || 'كود الترخيص غير صالح أو غير مفعّل لهذا الجهاز.' };
-      }
-      try { this.status = await this.saveVerified(normalized, response); }
-      catch (error) { return { valid: false, reason: error.message }; }
-      return this.status;
-    });
-  }
-
   activate(key) {
     return this.exclusive(async () => {
       if (typeof key !== 'string' || !key.trim() || key.trim().length > 256) {

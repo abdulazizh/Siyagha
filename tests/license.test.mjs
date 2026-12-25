@@ -34,9 +34,9 @@ test('Lifetime activation, restart, offline limit and revocation',async()=>{
  }finally{fs.rmSync(directory,{recursive:true,force:true})}
 })
 
-test('Async safeStorage and installer pending key must validate online',async()=>{
+test('Async safeStorage activation and validation',async()=>{
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'sg-license-async-'))
- let fetchCalls=0,reply={valid:false,error:'License not found'}
+ let fetchCalls=0,reply={success:true,expires_at:null,customer:'Shop',tier:'pro',devices_used:1,max_devices:1}
  const storage={
   isAsyncEncryptionAvailable:async()=>true,
   encryptStringAsync:async text=>Buffer.from('enc:'+text,'utf8'),
@@ -49,22 +49,20 @@ test('Async safeStorage and installer pending key must validate online',async()=
  const create=()=>new manager.LicenseManager({directory,identity:'test',safeStorage:storage,
   fetchImpl:async(url,options)=>{
    fetchCalls++
+   const request=JSON.parse(options.body)
+   expect(request.key).toBe('KEY-01')
+   if(url.endsWith('/activate'))return Response.json({success:true,expires_at:null,customer:'Shop',tier:'pro',devices_used:1,max_devices:1})
    expect(url).toMatch(/\/functions\/v1\/validate$/)
-   expect(JSON.parse(options.body).key).toBe('KEY-01')
    return Response.json(reply)
   }})
  try{
-  const installed=create()
-  expect((await installed.adoptPending('key-01')).valid).toBe(false)
+  expect((await create().activate('key-01')).valid).toBe(true)
   expect(fetchCalls).toBe(1)
-  expect(fs.existsSync(path.join(directory,'license.dat'))).toBe(false)
-  reply={valid:true,expires_at:null,customer:'Shop',tier:'pro',devices_used:1,max_devices:1}
-  expect((await installed.adoptPending('key-01')).valid).toBe(true)
-  expect(fetchCalls).toBe(2)
   expect(fs.readFileSync(path.join(directory,'license.dat'),'utf8').startsWith('enc:')).toBe(true)
+  reply={valid:true,expires_at:null,customer:'Shop',tier:'pro',devices_used:1,max_devices:1}
   const app=create()
   expect((await app.validate()).valid).toBe(true)
-  expect(fetchCalls).toBe(3)
+  expect(fetchCalls).toBe(2)
  }finally{fs.rmSync(directory,{recursive:true,force:true})}
 })
 

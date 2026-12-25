@@ -100,7 +100,6 @@
     Push $2
     System::Call 'Kernel32::SetEnvironmentVariable(t "SIYAGHA_LICENSE_KEY", t "$SiyaghaLicenseKey")'
     System::Call 'Kernel32::SetEnvironmentVariable(t "SIYAGHA_LICENSE_MSG", t "$PLUGINSDIR\siyagha-msg.txt")'
-    System::Call 'Kernel32::SetEnvironmentVariable(t "SIYAGHA_LICENSE_OUT", t "$APPDATA\Siyagha\security\install-license.json")'
     Delete "$PLUGINSDIR\siyagha-msg.txt"
     nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "$PLUGINSDIR\siyagha-activate.ps1"'
     Pop $0
@@ -138,9 +137,7 @@
       MessageBox MB_ICONSTOP|MB_OK "لم يتم التحقق من كود الترخيص. أعد تشغيل المثبّت وأدخل كوداً صالحاً."
       Abort
     ${EndIf}
-    ${IfNot} ${FileExists} "$APPDATA\Siyagha\security\install-license.json"
-      MessageBox MB_ICONSTOP|MB_OK "لم يُحفظ الترخيص على الجهاز. أعد المحاولة."
-      Abort
-    ${EndIf}
+    ; License verification ends with installation; remove any pending key left by older builds.
+    Delete "$APPDATA\Siyagha\security\install-license.json"
   !macroend
 !endif
