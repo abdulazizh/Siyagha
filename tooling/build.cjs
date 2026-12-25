@@ -86,6 +86,7 @@ build({
      'infrastructure/**/*',
      'server/**/*',
      'tooling/phone-cert.cjs',
+      'tooling/node_modules/node-forge/**/*',
      'out/**/*',
      'package.json'
    ],
