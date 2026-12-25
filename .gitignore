@@ -79,3 +79,5 @@ server/seed-prototype.cjs
 tooling/_debug-key.cjs
 tooling/dev-users.cjs
 electron/ui-audit.cjs
+
+server/vendor/

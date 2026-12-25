@@ -11,7 +11,10 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { isIPv4 } = require('node:net')
-const forge = require('node-forge')
+let forge
+try { forge = require('node-forge') } catch {
+  try { forge = require('../server/vendor/node-forge') } catch { forge = require('../vendor/node-forge') }
+}
 
 const host = process.argv[2]
 const outDir = process.argv[3] || process.cwd()

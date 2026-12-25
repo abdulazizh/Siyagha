@@ -30,6 +30,14 @@ function licenseConfig(){
 }
 
 function prepareLicenseBuild(){
+  // Bundle node-forge for phone-cert.cjs (packaged app has no tooling/node_modules).
+  const src=path.join(__dirname,'node_modules','node-forge')
+  const dst=path.join(__dirname,'..','server','vendor','node-forge')
+  if(fs.existsSync(src)){
+    fs.rmSync(dst,{recursive:true,force:true})
+    fs.mkdirSync(path.dirname(dst),{recursive:true})
+    fs.cpSync(src,dst,{recursive:true})
+  }
   const config=licenseConfig()
   const root=path.join(__dirname,'..')
   const buildDir=path.join(root,'build')
